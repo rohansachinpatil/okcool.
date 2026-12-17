@@ -126,7 +126,7 @@ const cards = $$('.offer-card');
 const offer = $('#offers');
 const offerButtons = $$('[data-offer]');
 const flip = $('#flip');
-const wide = matchMedia('(min-width: 901px)');
+const wide = matchMedia('(min-width: 901px) and (min-height: 650px) and (prefers-reduced-motion: no-preference)');
 const about = $('#about');
 const intro = $('#top');
 const gallery = $('.work-gallery');
@@ -190,7 +190,7 @@ function renderCard(frame) {
   cards.forEach((card, i) => {
     const delta = i - index;
     const active = delta === 0;
-    card.toggleAttribute('data-show', active || delta > 0);
+    card.toggleAttribute('data-show', active);
     card.toggleAttribute('data-current', active);
     card.inert = !active;
     card.style.setProperty('--flip-angle', active && reversed ? '180deg' : '0deg');
@@ -203,6 +203,7 @@ function renderCard(frame) {
   });
   offerButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
   flip.setAttribute('aria-pressed', String(reversed));
+  $('#deck').dataset.index = '0'+(index+1)+' / 03';
   flip.firstChild.nodeValue = reversed ? 'Show price ' : 'Flip for details ';
 }
 
@@ -359,4 +360,36 @@ function changeBrief(dir){
 changeBrief(0)
 $('.brief-stack').onclick=()=>changeBrief(1)
 $$('.brief-controls button').forEach((b,i)=>b.onclick=()=>changeBrief(i?1:-1))
+
+const viewer = $('#viewer');
+const preview = $('#view-img');
+let images=[], slide=0, touchX;
+function viewSlide(n){
+ slide=(n+images.length)%images.length;
+ preview.alt=$('#view-title').textContent+' — design '+(slide+1);
+ preview.src=images[slide];
+ $('#viewer output').textContent=(slide+1)+' / '+images.length;
+}
+for(const project of $$('.project')){
+ project.onclick=()=>{
+   images=project.dataset.pics.split('|');
+   $('#view-title').textContent=project.dataset.title;
+   viewSlide(0);
+   viewer.showModal();
+ };
+}
+$('.view-head button').onclick=()=>viewer.close();
+$('.view-foot button:first-child').onclick=()=>viewSlide(slide-1);
+$('.view-foot button:last-child').onclick=()=>viewSlide(slide+1);
+viewer.onkeydown=e=>{
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+   e.preventDefault();viewSlide(slide+(e.key==='ArrowLeft'?-1:1));
+ }
+};
+viewer.onclick=e=>{if(e.target===viewer)viewer.close()};
+preview.ontouchstart=e=>{touchX=e.touches[0].clientX};
+preview.ontouchend=e=>{
+ const dx=e.changedTouches[0].clientX-touchX;
+ if(Math.abs(dx)>48)viewSlide(slide+(dx<0?1:-1));
+};
 
