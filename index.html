@@ -15,6 +15,17 @@
 </script>
 <link rel="preload" href="assets/outfit.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="studio.css">
+<noscript>
+<style>
+#motion,.menu-trigger,.main-nav,#briefs,#flip,.offer-options,.project-meta i,.rate-help,.rate-card,.site-header>.cta,.service .cta,#offers .package-art,#offers .offer-help,.signoff a[href="#build"]{display:none!important}
+#about,#offers{height:auto}
+#about .about-layout,#offers .offer-pin,#offers .offer-pin .sheet{position:relative;min-height:0;height:auto;top:0}
+#about .about-layout{padding:5rem 0}
+#about .about-copy{font-size:6vw}
+#about-title,#about .about-copy>p:last-child{color:var(--ink)}
+.site-header .offline-contact{grid-column:3;grid-row:1;justify-self:end}
+</style>
+</noscript>
 </head>
 <body class="studio-open">
 <header class="site-header">
@@ -25,6 +36,8 @@
     <a href="#about">About</a><a href="#services">Services</a><a href="#offers">Pricing</a><a class="mobile-only" href="#contact">Contact</a>
   </nav>
   <a class="cta snow-button" href="#build">Build package <span class="diagonal-arrow" aria-hidden="true"></span></a>
+  <noscript><a class="offline-contact" href="#contact">Contact</a></noscript>
+  <button type="button" id="estimate-link" hidden aria-controls="estimate">View estimate</button>
 </header>
 
 <main id="home">
@@ -36,7 +49,7 @@
         <h1 class="headline" id="intro-title" tabindex="-1"><span class="title-mask"><span>Marketing,</span></span> <span class="title-mask"><span>minus the boring<span class="period">.</span></span></span></h1>
         <div class="tags"><span>Independent studio</span><span>Ads &amp; content</span><span>Web design</span></div>
       </div>
-      <figure class="intro-illustration has-film"><video autoplay loop muted playsinline preload="auto" src="assets/walk.mp4" data-walk poster="assets/still.webp" aria-label="Two people walking with ok cool. signs"></video><svg viewBox="0 0 830 390" role="img" aria-label="Two illustrators striding along with ok cool. signs" stroke="#181914" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round" fill="none"><g transform="translate(65 10)"><g class="walker">
+      <figure class="intro-illustration has-film"><video id="walk" loop muted playsinline preload="none" src="assets/walk.mp4" data-walk poster="assets/still.webp" aria-label="Two people walking with ok cool. signs"></video><svg viewBox="0 0 830 390" role="img" aria-label="Two illustrators striding along with ok cool. signs" stroke="#181914" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round" fill="none"><g transform="translate(65 10)"><g class="walker">
  <path fill="#ffb185" d="M124 97L127 63C90 4 191 1 183 48L193 56L182 59Q183 82 156 75L156 102Z"/>
  <path d="M163 65q10 5 14 -4M163 42l10 -3M135 53q-12 -14 -15 0t16 7" fill="none"/><ellipse cx="171" cy="49" rx="2" ry="4"/><path fill="#161613" d="M100 42Q97 77 139 69L159 32Z"/><path fill="#76351f" d="M101 53 Q78 4 123 6 C151 -3 166 7 184 2 C219 -5 208 34 187 30 Q159 21 144 33 L119 36 L112 56Z"/><path fill="#141410" d="M127 44L181 40L185 56L164 57L157 46L127 48Z"/><path fill="#aeff00" d="M55 248L87 120Q96 85 123 82Q153 95 163 84Q197 93 207 141L217 252Z"/>
  <g class="legs" fill="#25241e"><path d="M84 235L201 240L122 338L59 393L3 356Z"/><path d="M85 234L204 225L277 296L247 401L174 396L191 318Z"/></g>
@@ -53,7 +66,7 @@
  </g><path fill="#ffb185" d="M68 187L47 244Q43 268 72 276Q96 276 88 263L76 254L99 201Z"/>
  <path fill="#faf8e8" d="M114 96Q92 85 77 123L43 206L98 228L127 140"/><path d="M50 193l51 22m-42 39l10 13m-4 -19l10 15"/></g></g></svg></figure>
       <i class="intro-orbit orbit-left" aria-hidden="true"></i><i class="intro-orbit orbit-right" aria-hidden="true"></i>
-      <div class="hero-links"><a href="#services">Our services ↓</a><a href="#offers">See prices ↗</a></div>
+      <div class="hero-links"><button type="button" id="motion" aria-label="Pause animation" aria-controls="walk"><span aria-hidden="true"></span></button><a href="#services">Our services ↓</a><a href="#offers">See prices <span class="diagonal-arrow" aria-hidden="true"></span></a></div>
     </div>
   </section>
 
@@ -73,15 +86,15 @@
  <div class="work-layout">
  <div class="work-heading"><h2 class="headline" id="work-title">Selected work<span class="period">.</span></h2></div>
  <div class="work-gallery"><button class="project" type="button" aria-haspopup="dialog" data-title="Property websites" data-pics="assets/o-6.webp|assets/o-1.webp|assets/o-2.webp|assets/o-4.webp|assets/o-5.webp|assets/o-7.webp|assets/o-8.webp">
- <span class="cover"><img src="assets/o-6.webp" alt="Beachfront residence website" decoding="async" loading="lazy"></span><span class="project-meta"><strong>Property websites</strong><small>Web design demos · 7 designs</small><i aria-hidden="true">↗</i></span></button><button class="project" type="button" aria-haspopup="dialog" data-title="Aarti App" data-pics="assets/A-1.webp|assets/A-3.webp|assets/A-4.webp|assets/A-5.webp|assets/P-1.webp|assets/A-7.webp">
- <span class="cover"><img src="assets/A-1.webp" alt="All of Bhakti app launch post" decoding="async" loading="lazy"></span><span class="project-meta"><strong>Aarti App</strong><small>Instagram campaign · 6 designs</small><i aria-hidden="true">↗</i></span></button><button class="project" type="button" aria-haspopup="dialog" data-title="Villa collection" data-pics="assets/V-1.webp|assets/V-2.webp|assets/V-3.webp|assets/V-4.webp|assets/V-5.webp|assets/V-6.webp|assets/V-7.webp|assets/V-8.webp|assets/V-9.webp">
- <span class="cover"><img src="assets/V-1.webp" alt="Step inside villa campaign" decoding="async" loading="lazy"></span><span class="project-meta"><strong>Villa collection</strong><small>Social media concepts · 9 designs</small><i aria-hidden="true">↗</i></span></button></div></div></section>
+ <span class="cover"><img src="assets/o-6.webp" alt="Beachfront residence website" decoding="async" fetchpriority="low"></span><span class="project-meta"><strong>Property websites</strong><small>Web design · 7 demos</small><i aria-hidden="true"><span class="diagonal-arrow"></span></i></span></button><button class="project" type="button" aria-haspopup="dialog" data-title="Aarti App" data-pics="assets/A-1.webp|assets/A-3.webp|assets/A-4.webp|assets/A-5.webp|assets/P-1.webp|assets/A-7.webp">
+ <span class="cover"><img src="assets/A-1.webp" alt="All of Bhakti app launch post" decoding="async" fetchpriority="low"></span><span class="project-meta"><strong>Aarti App</strong><small>Instagram campaign · 6 designs</small><i aria-hidden="true"><span class="diagonal-arrow"></span></i></span></button><button class="project" type="button" aria-haspopup="dialog" data-title="Villa collection" data-pics="assets/V-1.webp|assets/V-2.webp|assets/V-3.webp|assets/V-4.webp|assets/V-5.webp|assets/V-6.webp|assets/V-7.webp|assets/V-8.webp|assets/V-9.webp">
+ <span class="cover"><img src="assets/V-1.webp" alt="Step inside villa campaign" decoding="async" fetchpriority="low"></span><span class="project-meta"><strong>Villa collection</strong><small>Social media concepts · 9 designs</small><i aria-hidden="true"><span class="diagonal-arrow"></span></i></span></button></div></div></section>
 <dialog id="viewer" aria-labelledby="view-title">
  <div class="view-head"><strong id="view-title"></strong><button aria-label="Close gallery" type="button">×</button></div>
  <img id="view-img" alt="">
  <div class="view-foot"><button aria-label="Previous design" type="button">←</button><output aria-live="polite"></output><button aria-label="Next design" type="button">→</button></div>
 </dialog>
-  <a class="next-chapter" href="#services">Explore services ↘</a>
+  <a class="next-chapter" href="#services">Explore services <span class="diagonal-arrow" aria-hidden="true"></span></a>
   <section class="services-intro" id="services" aria-labelledby="services-title">
     <div><p class="scene-kicker">Services</p><h2 class="headline" id="services-title">Make the whole<br>campaign move<span class="period">.</span></h2></div>
     <svg class="trail" viewBox="0 0 1000 800" preserveAspectRatio="none" aria-hidden="true"><path id="route-line" pathLength="1" d="M1030 20Q302 47 472 216C596 332 623 -80 20 290Q-76 363 375 378T985 545Q1048 650 556 615C335 599 494 477 467 643Q457 789 -20 794"/></svg><div class="service-track"><a href="#websites">Websites + SEO <small>Sites built for small screens and search engines.</small><span aria-hidden="true">↘</span></a><a href="#ads">Meta ads <small>From the first click to a reply in your inbox.</small><span aria-hidden="true">↘</span></a><a href="#social">Social content <small>A feed of posts, stories and product drops.</small><span aria-hidden="true">↘</span></a><a href="#creators">Creator reels <small>Real people showing your product in action.</small><span aria-hidden="true">↘</span></a></div>
@@ -147,7 +160,7 @@
         <p class="paper-label">Social content</p>
         <h2 class="headline" id="social-title" tabindex="-1">we fill<br><span class="ink-swipe">the feed<span class="period">.</span></span></h2>
         <p class="lede">Give your next launch a teaser reel, a product carousel and stories that answer buyer questions.</p>
-        <a class="cta snow-button" href="#build" data-pre="soc">Add social content <span class="diagonal-arrow" aria-hidden="true"></span></a>
+        <a class="cta snow-button" href="#build" data-pre="soc">Request a quote <span class="diagonal-arrow" aria-hidden="true"></span></a>
       </div>
       <figure class="scene-art social-art">
         <div class="social-board">
@@ -183,7 +196,7 @@
           <thead><tr><th scope="col">Followers</th><th scope="col">1 reel</th><th scope="col">3 reels</th><th scope="col">5 reels</th></tr></thead>
           <tbody></tbody>
         </table>
-        <p class="rate-help">Choose a price to build your package ↗</p>
+        <p class="rate-help">Choose a price to build your package</p>
       </div>
       <figure class="scene-art creator-art">
         <span class="torn-stock" aria-hidden="true"></span>
@@ -202,7 +215,8 @@
       <div class="scene-copy">
         <p class="paper-label winter-tag"><span aria-hidden="true">✳</span> Winter offers</p>
         <h2 class="headline" id="offer-title" tabindex="-1">pick your<br><span class="ink-swipe">package<span class="period">.</span></span></h2>
-        <p class="lede offer-help">Choose a package to see the price and what’s included.</p>
+        <p class="lede offer-help">Pick a plan, then flip the card for details.</p>
+        <noscript><p class="lede">Website ₹4,999 · Meta ads ₹7,999/month · Full package ₹29,999</p><a href="https://wa.me/919665911192">Talk to us on WhatsApp</a></noscript>
         <div class="offer-controls">
           <div class="offer-options" aria-label="Choose a package">
             <button type="button" data-offer="0" aria-pressed="true"><span>Website</span><span>₹4,999</span></button>
@@ -276,7 +290,7 @@
       <div class="scene-copy"><p class="scene-kicker">FAQ</p><h2 class="headline" id="faq-title" tabindex="-1">You might ask<span class="period">.</span></h2><svg class="cat" viewBox="0 0 420 240" fill="#fafbed" stroke="#161711" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M291 207Q430 212 388 151T352 166Q391 201 310 178" fill="#151711"/><path d="M87 172Q134 26 267 73T338 198Q327 214 128 214Z"/><path d="M54 132L55 74L100 110Q143 100 153 112L202 84L192 148C222 223 30 252 54 132Z"/><path d="M74 159q11 13 23 0m39 0q11 13 23 -1m-48 12h11l-5 6Zm-51 4l-46 -6m44 17l-34 8m139 -19l45 -10m-41 20l53 5M252 114q53 16 20 64q-47 35 -17 34" fill="none"/><path fill="#baff00" d="M250 36l62 34 -31 8 30 44 -25 12 -29 -45 -21 22Z"/><text x="99" y="91" transform="rotate(-18 99 91)" font-size="33" stroke-width="1" fill="black">z Z Z</text></svg></div>
       <div class="scene-art questions">
         <details name="faq"><summary>What comes with the website?</summary><p>The ₹4,999 website starter includes a mobile-first site, a domain and SEO setup.</p></details>
-        <details name="faq"><summary>What does Meta ads include?</summary><p>For ₹7,999/month, you get managed Meta ads, inbox, comment and reply automation, and a complimentary website.</p></details>
+        <details name="faq"><summary>What’s included with Meta ads?</summary><p>For ₹7,999/month, you get managed Meta ads, inbox, comment and reply automation, and a complimentary website.</p></details>
         <details name="faq"><summary>Can I choose just the services I need?</summary><p>Yes. Pick the services in the builder and send the estimate on WhatsApp.</p></details>
         <details name="faq"><summary>How much do creator reels cost?</summary><p>Reels start at ₹5,000. The price depends on the creator’s audience size and the number of reels you choose.</p></details>
       </div>
@@ -288,7 +302,7 @@
       <div><h2 id="contact-title" tabindex="-1">Let’s make<br>it cool.</h2>
       <a class="cta snow-button" href="https://wa.me/919665911192">Chat on WhatsApp <span class="diagonal-arrow" aria-hidden="true"></span></a></div>
       <nav aria-label="Explore"><strong>Explore</strong><a href="#about">About</a><a href="#work">Work</a><a href="#services">Services</a><a href="#offers">Packages</a></nav>
-      <nav aria-label="Get in touch"><strong>Get in touch</strong><a href="tel:+919665911192">+91 96659 11192</a><a href="#build">Build a package ↗</a><a href="#top">Back to top ↑</a></nav>
+      <nav aria-label="Get in touch"><strong>Get in touch</strong><a href="tel:+919665911192">+91 96659 11192</a><a href="#build">Build a package <span class="diagonal-arrow" aria-hidden="true"></span></a><a href="#top">Back to top ↑</a></nav>
     </div>
     <a class="endmark" href="#top" aria-label="ok cool. Back to top">ok cool<span>.</span></a>
   </section>
@@ -306,7 +320,7 @@
     </div>
     <div class="builder-layout">
       <div id="opts" aria-label="Services"></div>
-      <aside class="sum" aria-label="Your package">
+      <aside id="estimate" tabindex="-1" class="sum" aria-label="Your package">
         <p class="offer-tag">Your package</p>
         <div id="lines"></div>
         <div class="tot" id="tot" aria-live="polite"></div>
