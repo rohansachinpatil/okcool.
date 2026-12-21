@@ -485,6 +485,12 @@ function viewSlide(n) {
   const {src, alt, title} = images[slide];
   setZoom(false);
   preview.alt = alt;
+  preview.onload = () => {
+    if (!viewer.open || navigator.connection?.saveData) return;
+    const next = new Image();
+    next.fetchPriority = 'low';
+    next.src = images[(slide + 1) % images.length].src;
+  };
   preview.src = src;
   $('#view-title').textContent = title;
   $('#viewer output').textContent = (slide + 1) + ' / ' + images.length;

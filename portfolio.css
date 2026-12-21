@@ -71,3 +71,17 @@
 #viewer #view-img{margin:auto;height:100%;width:100%;object-fit:contain;touch-action:pan-y pinch-zoom;cursor:zoom-in}
 #viewer .zoomed #view-img{width:140%;min-width:850px;max-width:none;height:auto;touch-action:auto;cursor:zoom-out}
 #viewer .view-foot{font-variant-numeric:tabular-nums}
+#work .cover picture{display:contents}
+@media(max-width:700px){
+  #work .work-gallery{row-gap:22px}
+  #work .project-link{display:grid;grid-template-columns:44% minmax(0,1fr);align-items:center;gap:5%;text-align:left}
+  #work .phone-preview{aspect-ratio:3/4}
+  #work .phone-preview img{width:55%}
+  #work .project-link .project-meta{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:0}
+  #work .project-link strong{font-size:clamp(19px,5.6vw,26px);text-wrap:balance}
+  #work .project-link small{line-height:1.35;font-size:14px}
+  #work .project-link i{margin-top:4px}
+  #work .work-filters{display:grid;grid-template-columns:auto repeat(3,1fr)}
+  #work .work-filters button{padding-inline:2px;font-size:clamp(11px,3.25vw,14px)}
+}
+#work .phone-preview img{grid-area:1/1}
