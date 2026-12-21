@@ -1199,6 +1199,10 @@ g:nth-child(2)>.walker .legs{transform:rotate(calc(var(--stride,0)*-18deg))}
 #work .work-layout{padding-bottom:0;gap:clamp(28px,4vw,62px)}
 #work .headline{margin:0}
 .project{display:block;border:0;background:none;text-align:left;min-width:0;padding:0;color:var(--ink);font-family:Outfit,sans-serif;cursor:pointer}
+.project-link{text-decoration:none}
+.project-link .project-meta strong{text-decoration-color:var(--lime);text-decoration-thickness:3px;text-underline-offset:5px}
+.project-link:hover .project-meta strong{text-decoration-line:underline}
+.project-link:focus-visible{outline:3px solid #315810;outline-offset:5px;border-radius:16px}
 .cover{display:block;aspect-ratio:4/5;overflow:hidden;background:#e7ecdc;border-radius:16px}
 .cover img{height:100%;width:100%;object-fit:cover;transition:transform .46s}
 .project:hover img{transform:scale(1.035)}
@@ -1253,7 +1257,7 @@ html:has(#viewer[open]){overflow:hidden}
  #offers .offer-pin .sheet{grid-template-columns:1fr;gap:25px;padding-block:48px 28px;max-width:510px}
  #offers .headline{font-size:clamp(38px,11vw,58px)}
  #offers .offer-help{display:none}
- #offers .offer-options{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ #offers .offer-options{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
  #offers .offer-options button{font-size:clamp(12px,3.35vw,16px);flex-direction:column;gap:3px;justify-content:center;min-height:60px;padding:5px 0;border-radius:15px}
  #offers .offer-options button span+span{font-size:.93em}
  #offers .deck{min-height:315px}
@@ -1369,3 +1373,40 @@ body.ready .intro-mark{animation-duration:.82s}
  #top .intro-wrap{padding-top:max(100px,calc(var(--header) + 4svh))}
 }
 
+/* Keep draggable labels clear of the headline. */
+#top .tags span:first-child{left:16%;top:25%}
+#top .tags span:nth-child(2){left:83%;top:20%}
+#top .tags span:nth-child(3){top:108%}
+.service-info{display:flex;align-items:center;gap:.4em;width:fit-content;min-height:44px;margin-top:6px;text-decoration:underline;text-underline-offset:.2em;font-size:16px;font-weight:600}
+@media(prefers-reduced-motion:no-preference){
+ #about-title,#about .about-copy>p:last-child{color:#527232}
+}
+#offers .offer-options{width:100%}
+#offers .offer-price,#estimate .tot{letter-spacing:-.035em}
+#estimate{scroll-margin-top:calc(var(--header) + 14px)}
+.plan-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.plan-choices button{padding:10px 2px;border-radius:16px}
+.plan-choices strong{display:block;margin-top:4px}
+.plan-choices [aria-pressed=true] strong{color:var(--lime)}
+.plan-detail{font-size:14px;line-height:1.4;margin:12px 0 0}
+.opt-price:empty{display:none}
+@media(min-width:761px) and (max-height:780px){
+ #offers .headline{font-size:min(6.3vw,9svh);margin:.19em 0}
+ #offers .offer-pin .sheet{padding-block:24px}
+ #offers .offer-controls{margin-top:16px}
+}
+@media(max-width:760px){
+ #top .tags span:first-child{left:23%;top:-13%}
+ #top .tags span:nth-child(2){left:74%;top:-13%}
+ #top .tags span:nth-child(3){top:104%}
+ #top .intro-wrap{padding-top:calc(var(--header) + max(45px,11vw))}
+ #offers .offer-options button{font-size:15px}
+ #offers .deck{min-height:320px}
+ .plan-choices button{font-size:13px}
+}
+@media(max-width:370px){
+ #top .hero-links a{font-size:12px;padding-inline:10px}
+ .plan-choices{grid-template-columns:1fr}
+ .plan-choices .ch{display:flex;align-items:center;justify-content:space-between;padding-inline:14px}
+ .plan-choices strong{margin:0}
+}

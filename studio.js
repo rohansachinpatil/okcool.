@@ -10,7 +10,7 @@ const tiers = {
 };
 $('.rate-card tbody').innerHTML=Object.entries(tiers).map(([key,group])=>{
  const cells=Object.entries(group.prices).map(([qty,price])=>
-   `<td><a href="#build" data-pre="ugc" data-audience="${key}" data-quantity="${qty}" aria-label="${qty} reels, ${group.label}, ₹${price}">₹${price/1000}k</a></td>`).join('');
+   `<td><a href="#build" data-pre="ugc" data-audience="${key}" data-quantity="${qty}" aria-label="₹${price/1000}k for ${qty} reel${qty===1?'':'s'}, ${group.label}">₹${price/1000}k</a></td>`).join('');
  return `<tr><th scope="row">${group.label.split(' ')[0]}</th>${cells}</tr>`;
 }).join('');
 for(const link of $$('a[data-pre]')){
@@ -19,17 +19,25 @@ for(const link of $$('a[data-pre]')){
     params.set('tier',link.dataset.audience);
     params.set('count',link.dataset.quantity);
   }
+  if(link.dataset.plan) params.set('plan',link.dataset.plan);
   link.href='#build?'+params;
 }
 const services = [
-  {id:'web', label:'Website + domain', detail:'Mobile-first site, domain and SEO setup.', price:'₹4,999'},
-  {id:'ads', label:'Meta ads + automation', detail:'Lead-gen ads and inbox, comment and reply automation. Website included.', price:'₹7,999/mo'},
+  {id:'web', label:'Website', detail:'Choose a one-time plan.', price:'from ₹999'},
+  {id:'app', label:'Android app', detail:'All your services in one app with a Google Play Store listing. Available separately.', price:'₹14,999 one-time'},
+  {id:'ads', label:'Meta ads + automation', detail:'Lead-gen ads and inbox, comment and reply automation. Only the ₹999 static site is included.', price:'₹7,999/mo'},
   {id:'ugc', label:'UGC creator reels', detail:'Creator-led reels for your brand.', price:'from ₹5,000'},
   {id:'soc', label:'Social posts + reels', detail:'Posts, reels and stories.', price:'on request'}
 ];
-let selected = new Set(['ads']);
+const websitePlans = {
+  static:{label:'Static site',price:999,detail:'Offer closing soon. Static portfolio or catalogue only. No domain, admin panel, changes or maintenance.'},
+  business:{label:'Business site',price:4999,detail:'Domain, admin panel, SEO setup, changes and maintenance. Excludes automation and advanced 3D design.'},
+  advanced:{label:'Advanced site',price:9999,detail:'Everything in Business plus automation and advanced 3D design, with SEO and maintenance support.'}
+};
+let selected = new Set(['web']);
 let tier = 'A';
 let count = 1;
+let websitePlan = 'static';
 const money = amount => '₹' + amount.toLocaleString('en-IN');
 const opts = $('#opts');
 
@@ -40,27 +48,30 @@ function packageHash(){
     params.set('tier', tier);
     params.set('count', count);
   }
+  if(selected.has('web')) params.set('plan', websitePlan);
   return 'build?' + params;
 }
 function readPackage(hash){
   const params = new URLSearchParams(hash.split('?')[1]);
   if(!params.has('items')) return;
   const ids = params.get('items').split(',');
+  if(params.get('plan') === 'app' && ids.includes('web')) ids.splice(ids.indexOf('web'),1,'app');
   selected = new Set(services.map(s=>s.id).filter(id=>ids.includes(id)));
   tier = params.get('tier') === 'B' ? 'B' : 'A';
+  websitePlan = Object.hasOwn(websitePlans, params.get('plan')) ? params.get('plan') : 'static';
   const quantity = Number(params.get('count'));
   count = [1,3,5].includes(quantity) ? quantity : 1;
 }
 function renderPackage() {
   const web = selected.has('web');
   const ads = selected.has('ads');
-  const social = selected.has('soc');
-  const full = web && ads && social;
-  const quote = social && !full;
+  const app = selected.has('app');
+  const quote = selected.has('soc');
+  const plan = websitePlans[websitePlan];
+  const bundled = ads && websitePlan === 'static';
   opts.innerHTML = services.map(service => {
     const on = selected.has(service.id);
-    const price = full && service.id !== 'ugc' ? 'Part of the full package'
-      : service.id === 'web' && ads ? 'Included with Meta ads'
+    const price = service.id === 'web' && on ? (bundled ? 'Included with Meta ads' : '')
       : service.id === 'ugc' && on ? money(tiers[tier].prices[count])
       : service.price;
     const choices = service.id === 'ugc' && on ?
@@ -68,10 +79,14 @@ function renderPackage() {
         `<button type="button" class="ch" data-tier="${id}" aria-pressed="${tier === id}">${selectedTier.label}</button>`).join('')}</div>
       <div class="choices" role="group" aria-label="Reel quantity">${[1, 3, 5].map(quantity =>
         `<button type="button" class="ch" data-count="${quantity}" aria-pressed="${count === quantity}">${quantity} reel${quantity === 1 ? '' : 's'} · ${money(tiers[tier].prices[quantity])}</button>`).join('')}</div></div>` : '';
+    const websiteChoices = service.id === 'web' && on ? `<div class="sub2">
+      <div class="choices plan-choices" role="group" aria-label="Website plan">${Object.entries(websitePlans).map(([id, item]) =>
+        `<button type="button" class="ch" data-plan="${id}" aria-pressed="${websitePlan === id}">${item.label}<strong>${ads && id==='static' ? 'Included' : money(item.price)}</strong></button>`).join('')}</div>
+      <p class="plan-detail">${plan.detail}</p></div>` : '';
     return `<div class="opt ${on ? 'on' : ''}"><button type="button" class="opt-control" data-service="${service.id}" aria-pressed="${on}">
       <span class="opt-title">${service.label}<span class="tick" aria-hidden="true">${on ? '✓' : ''}</span></span>
       <span class="opt-description">${service.detail}</span><span class="opt-price">${price}</span>
-      </button>${choices}</div>`;
+      </button>${choices}${websiteChoices}</div>`;
   }).join('');
 
   const lines = [];
@@ -82,15 +97,13 @@ function renderPackage() {
     total += typeof amount === 'number' ? amount : 0;
     if (text) message.push(text);
   }
-  if (full) {
-    add('Full package · website, ads, 3 reels, 6 posts and stories', 29999, 'Full package ₹29,999');
-  } else {
-    if (ads) {
-      add('Meta ads + automation', 7999, 'Meta ads + automation ₹7,999/mo');
-      add(web ? 'Website + domain (included with ads)' : 'Website (complimentary)', 0, 'included website');
-    } else if (web) add('Website + domain', 4999, 'Website + domain ₹4,999');
-    if (quote) add('Social posts + reels', 'quote', 'social posts + reels (quote)');
+  if (web && !bundled) add(plan.label, plan.price, `${plan.label} ${money(plan.price)} one-time`);
+  if (app) add('Android app + Play Store listing', 14999, 'Android app + Play Store listing ₹14,999 one-time');
+  if (ads) {
+    add('Meta ads + automation · monthly', 7999, 'Meta ads + automation ₹7,999/month including the ₹999 static site');
+    add('Static site with Meta ads', 0);
   }
+  if (quote) add('Social posts + reels', 'quote', 'social posts + reels (quote)');
   if (selected.has('ugc')) {
     const price = tiers[tier].prices[count];
     const title = `${count} UGC reel${count === 1 ? '' : 's'} · ${tiers[tier].label}`;
@@ -103,21 +116,18 @@ function renderPackage() {
   $('#tot').textContent = estimate;
   $('#tot').classList.toggle('text-total',!total);
   const jump = $('#estimate-link');
-  jump.textContent = total ? estimate+' ↓' : quote ? 'View quote ↓' : 'Contact ↓';
+  jump.textContent = total ? money(total)+(quote?' +':'')+' ↓' : quote ? 'View quote ↓' : 'Contact ↓';
   $('#note').textContent = [
-    ads && !full ? 'Includes the first month of Meta ads at ₹7,999/month.' : '',
-    full ? 'The full package includes 3 reels, 6 posts and stories.' : '',
-    full && selected.has('ugc') ? 'Creator reels are added separately.' : '',
+    (web && !bundled) || app ? 'Website and app purchases are one-time charges.' : '',
+    ads ? 'This estimate includes the first month of Meta ads management. Management continues at ₹7,999/month.' : '',
     quote ? 'We’ll confirm the cost of social content on WhatsApp.' : ''
   ].filter(Boolean).join(' ');
-  const suggestion = web && !ads && !social ? 'Add Meta ads for ₹3,000 more in the first month. Your website is included.'
-    : web && (ads !== social) ? 'Adding '+(ads?'social content':'Meta ads')+' switches these services to the ₹29,999 full package.' :
-      ads && social && !web ? 'Choose Website to switch to the ₹29,999 full package.' : '';
+  const suggestion = ads ? 'The included site is a static portfolio or catalogue without a domain, admin panel, changes or maintenance.' : '';
   $('#nudge').hidden = !suggestion;
   $('#nudge').textContent = suggestion;
   const text = !selected.size ? 'Hi ok cool! I’d like to talk about a project.' :
     !total ? 'Hi ok cool! Could I get a quote for social posts, reels and stories?' :
-    'Hi ok cool! I’m interested in '+message.join(', ')+'. My estimate is '+money(total)+
+    'Hi ok cool! I’m interested in '+message.join(', ')+'. My '+(ads ? 'first-month ' : '')+'estimate is '+money(total)+
     (quote ? ' plus a quote for social content.' : '.');
   $('#wa').href = 'https://wa.me/919665911192?text=' + encodeURIComponent(text);
 }
@@ -134,9 +144,12 @@ opts.addEventListener('click', event => {
   } else if (newTier) {
     tier = newTier;
     focus = `[data-tier="${tier}"]`;
-  } else {
+  } else if (newCount) {
     count = Number(newCount);
     focus = `[data-count="${count}"]`;
+  } else if (option.dataset.plan) {
+    websitePlan = option.dataset.plan;
+    focus = `[data-plan="${websitePlan}"]`;
   }
   renderPackage();
   history.replaceState(history.state,'','#'+packageHash());
@@ -177,8 +190,10 @@ const copy = $('.about-copy');
 const letters = [];
 for (const line of [$('#about-title'), $('.about-copy p:last-child')]) {
   const original = line.textContent.trim();
-  line.setAttribute('aria-label', original);
-  line.replaceChildren();
+  const spoken = document.createElement('span');
+  spoken.className = 'visually-hidden';
+  spoken.textContent = original;
+  line.replaceChildren(spoken);
   for (const word of original.split(' ')) {
     const group = document.createElement('span');
     group.className = 'token';
@@ -208,7 +223,7 @@ new ResizeObserver(()=>{fitStatement();queue()}).observe(panel);
 document.fonts.ready.then(()=>{fitStatement();queue()});
 const movie = $('#walk');
 const motion = $('#motion');
-let wantsMovie = !reducedMotion.matches;
+let wantsMovie = !reducedMotion.matches && !navigator.connection?.saveData;
 let inView = true;
 function syncMovie(){
   if(!wantsMovie || !inView || document.hidden || home.hidden) movie.pause();
@@ -226,7 +241,7 @@ movie.addEventListener('error',()=>{
 });
 motion.onclick=()=>{wantsMovie=movie.paused;syncMovie()};
 reducedMotion.addEventListener('change',()=>{
-  wantsMovie=!reducedMotion.matches;
+  wantsMovie=!reducedMotion.matches && !navigator.connection?.saveData;
   syncMovie();
   queue();
 });
@@ -260,7 +275,7 @@ function renderCard(frame) {
   });
   offerButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
   flip.setAttribute('aria-pressed', String(reversed));
-  $('#deck').dataset.index = '0'+(index+1)+' / 03';
+  $('#deck').dataset.index = String(index+1).padStart(2,'0')+' / '+String(cards.length).padStart(2,'0');
   flip.firstChild.nodeValue = reversed ? 'Show price ' : 'Flip for details ';
 }
 
@@ -270,7 +285,7 @@ function selectCard(frame) {
     const top = offer.getBoundingClientRect().top + scrollY;
     const pinHeight = offerPin.offsetHeight;
     const available = Math.max(1, offer.offsetHeight - pinHeight);
-    scrollTo({top:top - header.offsetHeight + ((frame + .5) / 6) * available,behavior:'instant'});
+    scrollTo({top:top - header.offsetHeight + ((frame + .5) / (cards.length * 2)) * available,behavior:'instant'});
   }
 }
 
@@ -285,7 +300,7 @@ function update() {
   const top = about.getBoundingClientRect().top;
   const distance=about.offsetHeight-panel.offsetHeight;
   const progress = reducedMotion.matches ? 1 : clamp(-top / Math.max(1,distance*.88));
-  const canAnimate = !reducedMotion.matches;
+  const canAnimate = !reducedMotion.matches && !navigator.connection?.saveData;
   for(const el of paths) {const r=el.getBoundingClientRect();el.style.setProperty("--run",canAnimate?clamp((height-r.top)/(r.height+height*.55)):1)}
   intro.style.setProperty("--step",canAnimate?Math.abs(Math.sin(scrollY/44)):0);intro.style.setProperty("--stride",canAnimate?Math.sin(scrollY/44):0);
   ribbon.style.setProperty('--about-run',canAnimate?clamp(1-top/height):0);
@@ -307,7 +322,7 @@ function update() {
   if (wide.matches) {
     const distance = header.offsetHeight - offer.getBoundingClientRect().top;
     const available = offer.offsetHeight - offerPin.offsetHeight;
-    const frame = Math.min(5, Math.floor(clamp(distance / Math.max(available, 1)) * 6));
+    const frame = Math.min(cards.length * 2 - 1, Math.floor(clamp(distance / Math.max(available, 1)) * cards.length * 2));
     renderCard(frame);
   }
 }
@@ -437,35 +452,99 @@ changeBrief(0)
 $('.brief-stack').onclick=()=>changeBrief(1)
 $$('.brief-controls button').forEach((b,i)=>b.onclick=()=>changeBrief(i?1:-1))
 
+// Filtering is optional. Without scripting all projects and live links stay visible.
+const workFilters = $('.work-filters');
+const projects = $$('.work-gallery .project');
+workFilters.hidden = false;
+for (const filter of $$('.work-filters button')) {
+  filter.onclick = () => {
+    const category = filter.dataset.filter;
+    for (const button of workFilters.children) {
+      button.setAttribute('aria-pressed', String(button === filter));
+    }
+    for (const project of projects) {
+      project.hidden = category !== 'all' && project.dataset.category !== category;
+    }
+    $('#work-count').textContent = projects.filter(p => !p.hidden).length + ' projects shown';
+  };
+}
+
 const viewer = $('#viewer');
 const preview = $('#view-img');
-let images=[], slide=0, touchX;
-function viewSlide(n){
- slide=(n+images.length)%images.length;
- preview.alt=$('#view-title').textContent+' — design '+(slide+1);
- preview.src=images[slide];
- $('#viewer output').textContent=(slide+1)+' / '+images.length;
+const canvas = $('.view-canvas');
+const zoom = $('#zoom-design');
+let images = [];
+let slide = 0;
+function setZoom(enlarged) {
+  canvas.classList.toggle('zoomed', enlarged);
+  zoom.textContent = enlarged ? 'Fit to screen' : 'Zoom in';
+  canvas.scrollTo(0, 0);
 }
-for(const project of $$('.project')){
- project.onclick=()=>{
-   images=project.dataset.pics.split('|');
-   $('#view-title').textContent=project.dataset.title;
-   viewSlide(0);
-   viewer.showModal();
- };
+function viewSlide(n) {
+  slide = (n + images.length) % images.length;
+  const {src, alt, title} = images[slide];
+  setZoom(false);
+  preview.alt = alt;
+  preview.src = src;
+  $('#view-title').textContent = title;
+  $('#viewer output').textContent = (slide + 1) + ' / ' + images.length;
 }
-$('.view-head button').onclick=()=>viewer.close();
-$('.view-foot button:first-child').onclick=()=>viewSlide(slide-1);
-$('.view-foot button:last-child').onclick=()=>viewSlide(slide+1);
-viewer.onkeydown=e=>{
- if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
-   e.preventDefault();viewSlide(slide+(e.key==='ArrowLeft'?-1:1));
- }
+function openGallery(items, start) {
+  images = items;
+  viewSlide(start);
+  viewer.showModal();
+}
+
+// The UI gallery starts on the chosen design. Modifier-clicks keep native link behaviour.
+const designs = [];
+for (const project of $$('.project[data-category="design"]')) {
+  const title = project.dataset.title;
+  const start = designs.length;
+  designs.push({src:project.href, alt:project.querySelector('img').alt, title});
+  if (project.dataset.desktop) {
+    designs.push({
+      src:project.dataset.desktop,
+      alt:'Desktop product catalogue, furniture collections and armchair options',
+      title:title + ' · Desktop'
+    });
+  }
+  project.setAttribute('aria-haspopup', 'dialog');
+  project.onclick = event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    openGallery(designs, start);
+  };
+}
+for (const project of $$('.project[data-pics]')) {
+  const title = project.dataset.title;
+  const items = project.dataset.pics.split('|').map((src, index) => ({
+    src, title, alt:index ? title + ' — design ' + (index + 1) : project.querySelector('img').alt
+  }));
+  project.onclick = () => openGallery(items, 0);
+}
+$('#close-gallery').onclick = () => viewer.close();
+$('.view-foot button:first-child').onclick = () => viewSlide(slide - 1);
+$('.view-foot button:last-child').onclick = () => viewSlide(slide + 1);
+zoom.onclick = preview.onclick = () => setZoom(!canvas.classList.contains('zoomed'));
+viewer.onkeydown = event => {
+  if (event.target === canvas && canvas.classList.contains('zoomed')) return;
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault();
+    viewSlide(slide + (event.key === 'ArrowLeft' ? -1 : 1));
+  }
 };
-viewer.onclick=e=>{if(e.target===viewer)viewer.close()};
-preview.ontouchstart=e=>{touchX=e.touches[0].clientX};
-preview.ontouchend=e=>{
- const dx=e.changedTouches[0].clientX-touchX;
- if(Math.abs(dx)>48)viewSlide(slide+(dx<0?1:-1));
+viewer.onclick = event => {
+  if (event.target === viewer) viewer.close();
+};
+let swipeStart;
+preview.ontouchstart = event => {
+  swipeStart = event.touches.length === 1 ? event.touches[0] : null;
+};
+preview.ontouchend = event => {
+  if (!swipeStart || canvas.classList.contains('zoomed')) return;
+  const end = event.changedTouches[0];
+  const dx = end.clientX - swipeStart.clientX;
+  const dy = end.clientY - swipeStart.clientY;
+  if (Math.abs(dx) > Math.max(48, Math.abs(dy))) viewSlide(slide + (dx < 0 ? 1 : -1));
 };
 

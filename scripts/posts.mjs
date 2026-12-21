@@ -1,15 +1,17 @@
 export default [
   {
     slug: 'website-cost-india',
+    date: '2026-12-19',
     topic: 'Web design',
     image: 'o-2.webp',
-    alt: 'Fernhouse retreat website concept by ok cool.',
+    alt: 'Two woodland retreats on the Fernhouse website concept.',
     title: 'What does a ₹4,999 website include?',
     summary: 'Compare website quotes in India with a checklist for the domain, mobile design, SEO setup and second-year costs.',
     service: 'websites',
-    link: 'See the website starter',
+    link: 'Compare website packages',
     body: `
-<p>At ok cool., ₹4,999 covers a mobile-first website, a domain and SEO setup. If you’re comparing two quotes, start with what a customer needs to do on your site. Then ask each studio to price that same journey.</p>
+<p>Our ₹4,999 business website includes a mobile-first design, a domain, an admin panel, SEO setup, changes and maintenance support. It’s a one-time package. If you’re comparing quotes, start with what a customer needs to do on your site. Then ask each studio to price that same journey.</p>
+<p>For a portfolio or catalogue that stays the same, our ₹999 offer covers a static site. The price excludes a domain, an admin panel, changes and maintenance. If you need automation or advanced 3D design, those options start with our <a href="/services/website-development/">₹9,999 advanced package</a>.</p>
 <h2>Start with one customer on a phone</h2>
 <p>Take a weekend villa. Someone taps a link from Instagram while planning a trip with friends. Before they enquire, they want to know how many people can stay, how far the villa is from town and what a night costs.</p>
 <p>Sketch the page in that order. Put the guest limit, location and starting rate next to a photo of the actual property. Give the visitor a way to ask about dates. A WhatsApp link can open a draft like this one.</p>
@@ -28,15 +30,17 @@ export default [
   },
   {
     slug: 'meta-ads-budget-india',
+    date: '2026-12-19',
     topic: 'Meta ads',
     image: 'V-1.webp',
-    alt: 'Step inside villa campaign concept',
+    alt: 'A sunset pool photograph with the “Step inside” headline for a villa campaign.',
     title: 'How much should you budget for Meta ads?',
     summary: 'Work through a ₹20,000 monthly example for Facebook and Instagram ads, from the management fee to the cost per qualified enquiry.',
     service: 'ads',
     link: 'Explore Meta ads management',
     body: `
-<p>Start with the total you can spend this month. At ok cool., Meta ads management costs ₹7,999 a month and includes reply automation and a complimentary website. Ask for a written breakdown of how much goes to Meta for ad delivery before approving a campaign.</p>
+<p>Start with the total you can spend this month. At ok cool., Meta ads management costs ₹7,999 a month and includes reply automation and the ₹999 static website at no extra charge. Ask for a written breakdown of how much goes to Meta for ad delivery before approving a campaign.</p>
+<p>The included site is a static portfolio or catalogue. It excludes a domain, admin panel, changes and maintenance. If you need a business website, an advanced website or an Android app, budget separately for the <a href="/services/website-development/">one-time package</a>.</p>
 <h2>Split a ₹20,000 budget</h2>
 <p>For this example, assume media spend is separate and you already have photos and video. Set aside ₹7,999 for management. That leaves up to ₹12,001 for ad delivery before any taxes or other charges. Over 30 days, that works out to about ₹400 a day.</p>
 <p>Need a fresh creator reel? If you allocate ₹5,000 of the same budget to production, you have ₹7,001 left for delivery. Confirm that the price includes permission to use the reel in paid ads.</p>
@@ -45,14 +49,15 @@ export default [
 <blockquote>Thanks for asking! Which dates are you considering, and how many adults and children are travelling?</blockquote>
 <p>Use that as the first automated reply. Have a person check availability and follow up with the total price.</p>
 <h2>Calculate the cost of an enquiry</h2>
-<p>Suppose the first example produces 40 qualified enquiries. Divide ₹12,001 by 40 and you get roughly ₹300 in media spend per enquiry. Include management and the figure becomes ₹500. These are hypothetical numbers for planning, not campaign results.</p>
+<p>Suppose the first example produces 40 qualified enquiries. Divide ₹12,001 by 40 and you get roughly ₹300 in media spend per enquiry. Include management and the figure becomes ₹500. These numbers are hypothetical examples for planning.</p>
 <p>If four of those enquiries become bookings, the full ₹20,000 comes to ₹5,000 per booking. Compare that with what each stay earns after cleaning, commissions and other variable costs. Track the booking dates too, so a guest who pays next week gets counted against the campaign that brought them in.</p>`
   },
   {
     slug: 'creator-reel-pricing-india',
+    date: '2026-12-19',
     topic: 'Creator reels',
     image: 'reel-art.webp',
-    alt: 'Creator reel artwork from the studio',
+    alt: 'A film camera and reel beside a monitor on a stack of lime green tapes.',
     title: 'What do creator reels cost in India?',
     summary: 'See ok cool.’s rates for one, three or five reels and use a sample brief to compare creators, deliverables and usage rights.',
     service: 'creators',
@@ -61,9 +66,9 @@ export default [
 <p>One creator reel at ok cool. starts at ₹5,000 for the 10–15k follower tier. For a creator with 25k or more followers, one reel costs ₹10,000. Here’s how the studio’s package prices compare.</p>
 <table>
 <caption>Package totals in rupees</caption>
-<thead><tr><th>Followers</th><th>1 reel</th><th>3 reels</th><th>5 reels</th></tr></thead>
-<tbody><tr><th>10–15k</th><td>₹5,000</td><td>₹10,000</td><td>₹15,000</td></tr>
-<tr><th>25k+</th><td>₹10,000</td><td>₹20,000</td><td>₹25,000</td></tr></tbody>
+<thead><tr><th scope="col">Followers</th><th scope="col">1 reel</th><th scope="col">3 reels</th><th scope="col">5 reels</th></tr></thead>
+<tbody><tr><th scope="row">10–15k</th><td>₹5,000</td><td>₹10,000</td><td>₹15,000</td></tr>
+<tr><th scope="row">25k+</th><td>₹10,000</td><td>₹20,000</td><td>₹25,000</td></tr></tbody>
 </table>
 <h2>What can ₹10,000 buy?</h2>
 <p>At that budget you could commission three reels in the smaller tier or one in the larger tier. If you’re testing a new product, three videos let you explore different reasons to buy. If you want to reach a particular community, ask to see examples of how that creator’s audience responds to similar products.</p>
