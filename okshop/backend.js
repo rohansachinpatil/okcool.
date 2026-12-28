@@ -66,13 +66,45 @@
     }
   }
 
-  function signIn(intent, slug) {
-    try {
-      sessionStorage.setItem(SS_INTENT, intent || "builder");
-      if (slug) sessionStorage.setItem(SS_SLUG, slug);
-      else sessionStorage.removeItem(SS_SLUG);
-    } catch (e) {}
-    if (!sb) { toast("login setup is still loading — try again in a second"); return; }
+  /* Google Identity Services (One Tap / button) on okcool.in, so the
+     consent screen shows okcool.in — not the Supabase project domain.
+     The ID token is exchanged with Supabase via signInWithIdToken.
+     Redirect OAuth stays as fallback if GIS is blocked/unavailable. */
+  var gisPromise = null, pendingNonce = null, loginPop = null;
+
+  function loadGis() {
+    if (window.google && google.accounts && google.accounts.id) return Promise.resolve(true);
+    if (gisPromise) return gisPromise;
+    gisPromise = new Promise(function (resolve) {
+      var done = false;
+      function finish(ok) { if (!done) { done = true; resolve(ok); } }
+      var t = setTimeout(function () { finish(false); }, 6000);
+      var sc = document.createElement("script");
+      sc.src = "https://accounts.google.com/gsi/client";
+      sc.async = true; sc.defer = true;
+      sc.onload = function () { clearTimeout(t); finish(!!(window.google && google.accounts && google.accounts.id)); };
+      sc.onerror = function () { clearTimeout(t); finish(false); };
+      document.head.appendChild(sc);
+    });
+    return gisPromise;
+  }
+
+  function makeNonce() {
+    var raw = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(32)), function (b) {
+      return ("0" + b.toString(16)).slice(-2);
+    }).join("");
+    return crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw)).then(function (buf) {
+      var hashed = Array.prototype.map.call(new Uint8Array(buf), function (b) {
+        return ("0" + b.toString(16)).slice(-2);
+      }).join("");
+      return { raw: raw, hashed: hashed };
+    });
+  }
+
+  function closeLoginPop() { if (loginPop) { loginPop.remove(); loginPop = null; } }
+
+  function oauthFallback() {
+    closeLoginPop();
     toast("login with Google first ↑");
     sb.auth.signInWithOAuth({
       provider: "google",
@@ -80,6 +112,80 @@
     }).then(function (r) {
       if (r && r.error) toast("login failed — " + r.error.message);
     });
+  }
+
+  function onGoogleCredential(response) {
+    if (!response || !response.credential) { toast("login cancelled — try again ↑"); return; }
+    toast("logging in…");
+    sb.auth.signInWithIdToken({
+      provider: "google",
+      token: response.credential,
+      nonce: pendingNonce || undefined
+    }).then(function (r) {
+      if (r && r.error) throw r.error;
+      user = (r.data && r.data.user) || user;
+      closeLoginPop();
+      paintLogin();
+      if (user) afterLogin();
+    }).catch(function (err) {
+      toast("login failed — " + ((err && err.message) || "try again"));
+    });
+  }
+
+  function showGoogleLogin() {
+    closeLoginPop();
+    loginPop = document.createElement("div");
+    loginPop.id = "loginPop";
+    loginPop.style.cssText = "position:fixed;inset:0;z-index:150;background:rgba(22,21,19,.45);" +
+      "overflow-y:auto;-webkit-overflow-scrolling:touch;padding:22px 16px";
+    loginPop.innerHTML =
+      '<div class="pay-card" role="dialog" aria-modal="true" aria-label="Login with Google" style="text-align:center">' +
+      '<button class="pay-x" type="button" id="loginClose" aria-label="Close">×</button>' +
+      '<h3>login to okshop.</h3>' +
+      '<p class="pay-sub">one tap — then your builder opens ↑</p>' +
+      '<div id="gBtn" style="display:flex;justify-content:center;min-height:44px;margin:14px 0"></div>' +
+      '<div class="pay-row"><button class="b-mini" type="button" id="loginFallback">trouble? continue with Google redirect →</button></div>' +
+      '<p class="pay-small">By continuing, you agree to our ' +
+      '<button class="small-link" type="button" data-policy="terms">Terms</button> · ' +
+      '<button class="small-link" type="button" data-policy="privacy">Privacy Policy</button></p>' +
+      '</div>';
+    document.body.appendChild(loginPop);
+    $("#loginClose", loginPop).addEventListener("click", closeLoginPop);
+    $("#loginFallback", loginPop).addEventListener("click", oauthFallback);
+    loginPop.addEventListener("click", function (e) { if (e.target === loginPop) closeLoginPop(); });
+
+    return Promise.all([loadGis(), makeNonce()]).then(function (res) {
+      if (!res[0] || !loginPop) { if (loginPop) oauthFallback(); return; }
+      pendingNonce = res[1].raw;
+      google.accounts.id.initialize({
+        client_id: cfg.googleClientId,
+        callback: onGoogleCredential,
+        nonce: res[1].hashed,
+        auto_select: false,
+        cancel_on_tap_outside: true,
+        use_fedcm_for_prompt: true
+      });
+      google.accounts.id.renderButton($("#gBtn", loginPop), {
+        type: "standard", theme: "outline", size: "large",
+        text: "continue_with", shape: "pill", logo_alignment: "left",
+        width: Math.min(320, Math.max(240, window.innerWidth - 96))
+      });
+      google.accounts.id.prompt(); // One Tap, where the browser allows it
+    }).catch(function () { if (loginPop) oauthFallback(); });
+  }
+
+  function signIn(intent, slug) {
+    try {
+      sessionStorage.setItem(SS_INTENT, intent || "builder");
+      if (slug) sessionStorage.setItem(SS_SLUG, slug);
+      else sessionStorage.removeItem(SS_SLUG);
+    } catch (e) {}
+    if (!sb) { toast("login setup is still loading — try again in a second"); return; }
+    if (cfg && cfg.googleClientId && window.isSecureContext && crypto.subtle) {
+      showGoogleLogin();
+    } else {
+      oauthFallback();
+    }
   }
 
   loginBtn.addEventListener("click", function () {
