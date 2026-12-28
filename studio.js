@@ -25,14 +25,14 @@ for(const link of $$('a[data-pre]')){
 const services = [
   {id:'web', label:'Website', detail:'Choose a one-time plan.', price:'from ₹999'},
   {id:'app', label:'Android app', detail:'All your services in one app with a Google Play Store listing. Available separately.', price:'₹14,999 one-time'},
-  {id:'ads', label:'Meta ads + automation', detail:'Lead-gen ads and inbox, comment and reply automation. Only the ₹999 static site is included.', price:'₹7,999/mo'},
+  {id:'ads', label:'Meta ads + automation', detail:'Lead-gen ads and inbox, comment and reply automation. Only the ₹999 single-page static site is included.', price:'₹7,999/mo'},
   {id:'ugc', label:'UGC creator reels', detail:'Creator-led reels for your brand.', price:'from ₹5,000'},
   {id:'soc', label:'Social posts + reels', detail:'Posts, reels and stories.', price:'on request'}
 ];
 const websitePlans = {
-  static:{label:'Static site',price:999,detail:'Offer closing soon. Static portfolio or catalogue only. No domain, admin panel, changes or maintenance.'},
-  business:{label:'Business site',price:4999,detail:'Domain, SEO setup, changes and maintenance. Excludes admin panel, automation and advanced 3D design.'},
-  advanced:{label:'Advanced site',price:9999,detail:'Everything in Business plus admin panel, automation and advanced 3D design, with SEO and maintenance support.'}
+  static:{label:'Static site',price:999,detail:'Offer closing soon. Single-page static portfolio or catalogue only. No domain, admin panel, changes or maintenance.'},
+  business:{label:'Business site',price:4999,detail:'Multiple pages with domain, SEO setup, changes and maintenance. Excludes admin panel, AEO setup, automation and advanced 3D design.'},
+  advanced:{label:'Advanced site',price:9999,detail:'Everything in Business plus admin panel, AEO setup, automation and advanced 3D design, with SEO and maintenance support. AEO visibility not guaranteed.'}
 };
 let selected = new Set(['web']);
 let tier = 'A';
@@ -100,7 +100,7 @@ function renderPackage() {
   if (web && !bundled) add(plan.label, plan.price, `${plan.label} ${money(plan.price)} one-time`);
   if (app) add('Android app + Play Store listing', 14999, 'Android app + Play Store listing ₹14,999 one-time');
   if (ads) {
-    add('Meta ads + automation · monthly', 7999, 'Meta ads + automation ₹7,999/month including the ₹999 static site');
+    add('Meta ads + automation · monthly', 7999, 'Meta ads + automation ₹7,999/month including the ₹999 single-page static site');
     add('Static site with Meta ads', 0);
   }
   if (quote) add('Social posts + reels', 'quote', 'social posts + reels (quote)');

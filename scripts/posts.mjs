@@ -10,8 +10,8 @@ export default [
     service: 'websites',
     link: 'Compare website packages',
     body: `
-<p>Our ₹4,999 business website includes a mobile-first design, a domain, SEO setup, changes and maintenance support. It excludes an admin panel, automation and advanced 3D design. It’s a one-time package. If you’re comparing quotes, start with what a customer needs to do on your site. Then ask each studio to price that same journey.</p>
-<p>For a portfolio or catalogue that stays the same, our ₹999 offer covers a static site. The price excludes a domain, an admin panel, changes and maintenance. If you need an admin panel, automation or advanced 3D design, those options start with our <a href="/services/website-development/">₹9,999 advanced package</a>.</p>
+<p>Our ₹4,999 business website includes multiple pages with a mobile-first design, a domain, SEO setup, changes and maintenance support. It excludes an admin panel, AEO setup, automation and advanced 3D design. It’s a one-time package. If you’re comparing quotes, start with what a customer needs to do on your site. Then ask each studio to price that same journey.</p>
+<p>For a portfolio or catalogue that stays the same, our ₹999 offer covers a single-page static site. The price excludes a domain, an admin panel, changes and maintenance. If you need an admin panel, AEO setup, automation or advanced 3D design, those options start with our <a href="/services/website-development/">₹9,999 advanced package</a>.</p>
 <h2>Start with one customer on a phone</h2>
 <p>Take a weekend villa. Someone taps a link from Instagram while planning a trip with friends. Before they enquire, they want to know how many people can stay, how far the villa is from town and what a night costs.</p>
 <p>Sketch the page in that order. Put the guest limit, location and starting rate next to a photo of the actual property. Give the visitor a way to ask about dates. A WhatsApp link can open a draft like this one.</p>
@@ -39,8 +39,8 @@ export default [
     service: 'ads',
     link: 'Explore Meta ads management',
     body: `
-<p>Start with the total you can spend this month. At ok cool., Meta ads management costs ₹7,999 a month and includes reply automation and the ₹999 static website at no extra charge. Ask for a written breakdown of how much goes to Meta for ad delivery before approving a campaign.</p>
-<p>The included site is a static portfolio or catalogue. It excludes a domain, admin panel, changes and maintenance. If you need a business website, an advanced website or an Android app, budget separately for the <a href="/services/website-development/">one-time package</a>.</p>
+<p>Start with the total you can spend this month. At ok cool., Meta ads management costs ₹7,999 a month and includes reply automation and the ₹999 single-page static website at no extra charge. Ask for a written breakdown of how much goes to Meta for ad delivery before approving a campaign.</p>
+<p>The included site is a single-page static portfolio or catalogue. It excludes a domain, admin panel, changes and maintenance. If you need a business website, an advanced website or an Android app, budget separately for the <a href="/services/website-development/">one-time package</a>.</p>
 <h2>Split a ₹20,000 budget</h2>
 <p>For this example, assume media spend is separate and you already have photos and video. Set aside ₹7,999 for management. That leaves up to ₹12,001 for ad delivery before any taxes or other charges. Over 30 days, that works out to about ₹400 a day.</p>
 <p>Need a fresh creator reel? If you allocate ₹5,000 of the same budget to production, you have ₹7,001 left for delivery. Confirm that the price includes permission to use the reel in paid ads.</p>
