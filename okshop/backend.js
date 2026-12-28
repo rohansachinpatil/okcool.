@@ -18,7 +18,7 @@
   var DAY = 86400000;
 
   var cfg = null, sb = null, user = null, ready = false, configFailed = false;
-  var shopId = null, saving = false, saveQueued = false;
+  var shopId = null, saving = false, saveQueued = false, savePromise = null;
   var detailsDone = null, pendingEntry = null; // null = not checked yet
   var lastRaw = null, lastChangeAt = 0, lastSavedRaw = null, lastErrAt = 0;
 
@@ -462,7 +462,11 @@
       return Promise.reject(new Error("Pick a shop link with at least 3 letters/numbers"));
     }
     if (st.slug === "mirasbakes") return Promise.resolve(null); // Mira demo: never claim it
-    if (saving) { saveQueued = true; return Promise.resolve(shopId); }
+    // Wait for an in-flight save instead of returning a null shopId —
+    // payment submit raced autosave and sent shopId:null.
+    if (saving && savePromise) {
+      return savePromise.then(function () { return saveShopToDb(); });
+    }
     saving = true;
     var gallery = Array.isArray(st.gallery) ? st.gallery : [];
     var products = Array.isArray(st.products) ? st.products : [];
@@ -472,7 +476,7 @@
     ].concat(gallery.map(function (g, i) { return uploadImage(g, st.slug + "-gallery-" + i); }))
      .concat(products.map(function (p, i) { return uploadImage(p.img, st.slug + "-product-" + i); }));
 
-    return Promise.all(jobs).then(function (urls) {
+    savePromise = Promise.all(jobs).then(function (urls) {
       var logoUrl = urls[0], coverUrl = urls[1];
       var galleryUrls = urls.slice(2, 2 + gallery.length).filter(Boolean);
       var productUrls = urls.slice(2 + gallery.length);
@@ -540,12 +544,12 @@
         });
       });
     }).then(function (id) {
-      saving = false;
+      saving = false; savePromise = null;
       lastSavedRaw = localStorage.getItem(LS_SHOP);
       if (saveQueued) { saveQueued = false; return saveShopToDb(); }
       return id;
     }).catch(function (err) {
-      saving = false; saveQueued = false;
+      saving = false; saveQueued = false; savePromise = null;
       var now = Date.now();
       if (now - lastErrAt > 8000) {
         lastErrAt = now;
@@ -555,6 +559,7 @@
       }
       throw err;
     });
+    return savePromise;
   }
 
   /* Autosave: the builder already writes every edit to localStorage;
@@ -695,8 +700,12 @@
 
   document.addEventListener("click", function (e) {
     var btn = e.target.closest ? e.target.closest("#paySubmit") : null;
-    if (!btn || !ready || !user || btn.dataset.busy) return;
+    if (!btn || btn.dataset.busy) return;
+    // Always intercept: without login/config the page's demo handler
+    // would fake success locally and admin would never see the UTR.
     e.preventDefault(); e.stopPropagation();
+    if (!ready) { toast("payment setup is still loading — try again in a second"); return; }
+    if (!user) { toast("login first — then submit the UTR ↑"); signIn("publish"); return; }
     var utrInp = $("#payUtr");
     var utr = utrInp ? utrInp.value.replace(/[\s-]/g, "") : "";
     var st = localShop() || {};
@@ -718,7 +727,10 @@
         });
     }
     saveShopToDb()
-      .then(function () { return shotJob; })
+      .then(function (savedId) {
+        if (!savedId && !shopId) throw new Error("shop save failed — check your shop link and try again");
+        return shotJob;
+      })
       .then(function (screenshotPath) {
         return authHeaders().then(function (headers) {
           return fetch("/api/submit-payment", {

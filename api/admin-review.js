@@ -35,10 +35,14 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'GET') {
-    const { data: payments } = await admin
+    // payments has TWO FKs to profiles (owner_id, reviewed_by), so the
+    // embed must name the FK — bare profiles(...) is ambiguous and
+    // PostgREST errors, which used to show admin an empty list.
+    const { data: payments, error: payErr } = await admin
       .from('payments')
-      .select('*, shops(slug, name, about, whatsapp, sections), profiles(email, display_name)')
+      .select('*, shops(slug, name, about, whatsapp, sections), profiles:profiles!payments_owner_id_fkey(email, display_name)')
       .order('submitted_at', { ascending: false }).limit(200);
+    if (payErr) return json(res, 500, { error: 'Could not load payments: ' + payErr.message });
     // signed URLs so admin can view private screenshots (10 min)
     for (const p of payments || []) {
       if (p.screenshot_path) {
@@ -48,9 +52,10 @@ export default async function handler(req, res) {
         p.screenshot_url = data?.signedUrl ?? null;
       }
     }
-    const { data: subs } = await admin
+    const { data: subs, error: subErr } = await admin
       .from('subscriptions').select('*')
       .order('created_at', { ascending: false }).limit(500);
+    if (subErr) return json(res, 500, { error: 'Could not load subscriptions: ' + subErr.message });
     return json(res, 200, { payments: payments ?? [], subscriptions: subs ?? [] });
   }
 
