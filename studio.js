@@ -31,8 +31,8 @@ const services = [
 ];
 const websitePlans = {
   static:{label:'Static site',price:999,detail:'Offer closing soon. Static portfolio or catalogue only. No domain, admin panel, changes or maintenance.'},
-  business:{label:'Business site',price:4999,detail:'Domain, admin panel, SEO setup, changes and maintenance. Excludes automation and advanced 3D design.'},
-  advanced:{label:'Advanced site',price:9999,detail:'Everything in Business plus automation and advanced 3D design, with SEO and maintenance support.'}
+  business:{label:'Business site',price:4999,detail:'Domain, SEO setup, changes and maintenance. Excludes admin panel, automation and advanced 3D design.'},
+  advanced:{label:'Advanced site',price:9999,detail:'Everything in Business plus admin panel, automation and advanced 3D design, with SEO and maintenance support.'}
 };
 let selected = new Set(['web']);
 let tier = 'A';

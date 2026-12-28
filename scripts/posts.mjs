@@ -10,8 +10,8 @@ export default [
     service: 'websites',
     link: 'Compare website packages',
     body: `
-<p>Our ₹4,999 business website includes a mobile-first design, a domain, an admin panel, SEO setup, changes and maintenance support. It’s a one-time package. If you’re comparing quotes, start with what a customer needs to do on your site. Then ask each studio to price that same journey.</p>
-<p>For a portfolio or catalogue that stays the same, our ₹999 offer covers a static site. The price excludes a domain, an admin panel, changes and maintenance. If you need automation or advanced 3D design, those options start with our <a href="/services/website-development/">₹9,999 advanced package</a>.</p>
+<p>Our ₹4,999 business website includes a mobile-first design, a domain, SEO setup, changes and maintenance support. It excludes an admin panel, automation and advanced 3D design. It’s a one-time package. If you’re comparing quotes, start with what a customer needs to do on your site. Then ask each studio to price that same journey.</p>
+<p>For a portfolio or catalogue that stays the same, our ₹999 offer covers a static site. The price excludes a domain, an admin panel, changes and maintenance. If you need an admin panel, automation or advanced 3D design, those options start with our <a href="/services/website-development/">₹9,999 advanced package</a>.</p>
 <h2>Start with one customer on a phone</h2>
 <p>Take a weekend villa. Someone taps a link from Instagram while planning a trip with friends. Before they enquire, they want to know how many people can stay, how far the villa is from town and what a night costs.</p>
 <p>Sketch the page in that order. Put the guest limit, location and starting rate next to a photo of the actual property. Give the visitor a way to ask about dates. A WhatsApp link can open a draft like this one.</p>
