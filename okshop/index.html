@@ -3353,10 +3353,6 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
       '<p class="pay-step">2 · Enter the payment UTR</p>' +
       '<div class="b-field"><label for="payUtr">UTR / transaction ID (12 digits)</label>' +
       '<input class="b-input" id="payUtr" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 512345678901" maxlength="19"></div>' +
-      '<ul class="pay-checks" id="payChecks">' +
-      '<li data-c="format">12-digit UTR format</li>' +
-      '<li data-c="dup">UTR not used before (duplicate check)</li>' +
-      '<li data-c="amount">₹399 to ' + UPI_ID + ' — the admin will check in PhonePe</li></ul>' +
       '<p class="pay-step">3 · Screenshot (optional)</p>' +
       '<div class="b-upload"><label class="b-filebtn">Upload screenshot<input type="file" id="payShotFile" accept="image/*"></label></div>' +
       '<div class="pay-shot" id="payShotPrev"></div>' +
@@ -3374,12 +3370,6 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
     var utrInp = $("#payUtr", payCard), submit = $("#paySubmit", payCard);
     function refreshChecks(){
       var c = utrChecks(utrInp.value);
-      var lis = $$("#payChecks li", payCard);
-      lis[0].className = c.format ? "ok" : (c.utr ? "bad" : "");
-      lis[1].className = c.duplicate ? "bad" : (c.format ? "ok" : "");
-      lis[1].textContent = c.duplicate ? "this UTR has already been used — enter the UTR from a new payment" :
-        "UTR not used before (duplicate check)";
-      lis[2].className = c.ok ? "ok" : "";
       submit.disabled = !c.ok;
       if(c.ok) submit.removeAttribute("disabled"); else submit.setAttribute("disabled", "");
     }
