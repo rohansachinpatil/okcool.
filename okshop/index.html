@@ -3296,8 +3296,10 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
       txt.innerHTML = "<b>not published yet</b> · ₹399/month, pay by UPI, instant access";
       timer.textContent = ""; pub.textContent = "Publish →"; payBtn.textContent = "Pay ₹399 →";
     } else if(st === "active"){
+      var daysLeft = Math.ceil((sub.paidUntil - Date.now()) / DAY);
       txt.innerHTML = "<b>" + (sub.verification === "approved" ? "live ✓" : "live — admin verification pending") +
-        "</b> · okcool.in/" + esc(state.slug) + " · valid till " + fmtDate(sub.paidUntil);
+        "</b> · okcool.in/" + esc(state.slug) + " · valid till " + fmtDate(sub.paidUntil) +
+        (daysLeft <= 7 ? " · <b>renew soon — " + daysLeft + (daysLeft === 1 ? " day" : " days") + " left</b>" : "");
       timer.textContent = "⏳ " + fmtLeft(sub.paidUntil - Date.now());
       pub.textContent = "Renew →"; payBtn.textContent = "Renew ₹399 →";
     } else if(st === "grace"){

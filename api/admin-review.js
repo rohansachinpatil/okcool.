@@ -2,6 +2,7 @@
 // action: approve | reject | pause | resume | extend
 // GET  /api/admin-review  → pending payments + shops overview for admin panel
 import { admin, requireAdmin, json } from '../lib/supabase-server.js';
+import { planReview, planSubAction } from '../lib/payment-logic.js';
 
 const PERIOD_DAYS = Number(process.env.OKSHOP_PERIOD_DAYS || 30);
 const GRACE_DAYS = Number(process.env.OKSHOP_GRACE_DAYS || 2);
@@ -13,6 +14,11 @@ async function latestSub(shopId) {
   return data;
 }
 
+async function subForPayment(paymentId) {
+  const { data } = await admin
+    .from('subscriptions').select('*').eq('payment_id', paymentId).maybeSingle();
+  return data;
+}
 async function logEvent(shopId, subId, paymentId, actorId, action, note) {
   await admin.from('subscription_events').insert({
     shop_id: shopId, subscription_id: subId, payment_id: paymentId,
@@ -55,19 +61,24 @@ export default async function handler(req, res) {
     const { data: payment } = await admin
       .from('payments').select('*').eq('id', paymentId).maybeSingle();
     if (!payment) return json(res, 404, { error: 'Payment not found' });
-    const sub = await latestSub(payment.shop_id);
+    // The subscription THIS payment bought — never the shop's latest, so
+    // reviewing an old payment can't pause/activate a newer period.
+    const sub = await subForPayment(payment.id);
+    const plan = planReview({ action, paymentStatus: payment.status, subStatus: sub?.status });
+    if (plan.error) return json(res, plan.status, { error: plan.error });
 
-    await admin.from('payments').update({
-      status: action === 'approve' ? 'approved' : 'rejected',
+    // Optimistic lock: only transition from the status we just read.
+    const { data: updated, error: upErr } = await admin.from('payments').update({
+      status: plan.paymentStatus,
       reviewed_at: new Date().toISOString(),
       reviewed_by: adminUser.id,
       review_note: note || null,
-    }).eq('id', payment.id);
+    }).eq('id', payment.id).eq('status', payment.status).select().maybeSingle();
+    if (upErr || !updated) return json(res, 409, { error: 'Already reviewed — refresh the panel' });
 
-    if (sub && sub.payment_id === payment.id) {
+    if (sub) {
       await admin.from('subscriptions')
-        .update({ status: action === 'approve' ? 'active' : 'rejected' })
-        .eq('id', sub.id);
+        .update({ status: plan.subStatus }).eq('id', sub.id);
     }
     await logEvent(payment.shop_id, sub?.id, payment.id, adminUser.id,
       action === 'approve' ? 'approved' : 'rejected', note);
@@ -77,28 +88,28 @@ export default async function handler(req, res) {
   if (action === 'pause' || action === 'resume' || action === 'extend') {
     const sub = await latestSub(shopId);
     if (!sub) return json(res, 404, { error: 'No subscription for this shop' });
-
-    if (action === 'pause') {
-      await admin.from('subscriptions').update({ status: 'paused' }).eq('id', sub.id);
-    } else if (action === 'resume') {
-      const live = new Date(sub.grace_until) > new Date();
-      await admin.from('subscriptions')
-        .update({ status: live ? 'active' : 'expired' }).eq('id', sub.id);
-    } else {
-      // extend +30 days from valid_until (or now if already expired)
-      const base = new Date(sub.valid_until) > new Date()
-        ? new Date(sub.valid_until) : new Date();
-      const validUntil = new Date(base.getTime() + PERIOD_DAYS * 864e5);
-      const graceUntil = new Date(validUntil.getTime() + GRACE_DAYS * 864e5);
-      await admin.from('subscriptions').update({
-        status: 'active',
-        valid_until: validUntil.toISOString(),
-        grace_until: graceUntil.toISOString(),
-      }).eq('id', sub.id);
+    let paymentStatus = null;
+    if (sub.payment_id) {
+      const { data: pay } = await admin.from('payments')
+        .select('status').eq('id', sub.payment_id).maybeSingle();
+      paymentStatus = pay?.status ?? null;
     }
+    const plan = planSubAction({
+      action, sub, paymentStatus, now: new Date(),
+      periodDays: PERIOD_DAYS, graceDays: GRACE_DAYS,
+    });
+    if (plan.error) return json(res, plan.status, { error: plan.error });
+    const patch = { status: plan.subStatus };
+    if (plan.validUntil) {
+      patch.valid_until = plan.validUntil.toISOString();
+      patch.grace_until = plan.graceUntil.toISOString();
+    }
+    const { data: updated, error: upErr } = await admin.from('subscriptions')
+      .update(patch).eq('id', sub.id).eq('status', sub.status).select().maybeSingle();
+    if (upErr || !updated) return json(res, 409, { error: 'Changed just now — refresh the panel' });
     await logEvent(shopId, sub.id, sub.payment_id, adminUser.id,
       action === 'extend' ? 'extended' : action + 'd', note);
-    return json(res, 200, { ok: true });
+    return json(res, 200, { ok: true, status: plan.subStatus });
   }
 
   return json(res, 400, { error: 'Unknown action' });

@@ -173,12 +173,13 @@ language sql
 stable
 security definer set search_path = public
 as $$
-  select exists (
-    select 1 from public.subscriptions s
+  select coalesce((
+    select s.status in ('provisional', 'active') and s.grace_until > now()
+    from public.subscriptions s
     where s.shop_id = p_shop_id
-      and s.status in ('provisional', 'active')
-      and s.grace_until > now()
-  );
+    order by s.created_at desc
+    limit 1
+  ), false);
 $$;
 
 -- --------------------------------------------------------------------- RLS
@@ -298,3 +299,24 @@ create policy shop_images_owner_delete on storage.objects
 -- delete/merge the rest first, then re-run.
 create unique index if not exists shops_one_per_owner_idx
   on public.shops (owner_id);
+
+-- ------------------------------------------------- payment hardening
+-- Live = LATEST subscription only. (Any-row check meant pausing/rejecting
+-- the latest period still left the shop live via an older row.)
+create or replace function public.shop_is_live(p_shop_id uuid)
+returns boolean
+language sql
+stable
+security definer set search_path = public
+as $$
+  select coalesce((
+    select s.status in ('provisional', 'active') and s.grace_until > now()
+    from public.subscriptions s
+    where s.shop_id = p_shop_id
+    order by s.created_at desc
+    limit 1
+  ), false);
+$$;
+-- One subscription per payment (concurrent/double submit can't double-grant).
+create unique index if not exists subscriptions_one_per_payment_idx
+  on public.subscriptions (payment_id) where payment_id is not null;

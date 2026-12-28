@@ -597,7 +597,35 @@
         var local = localShop();
         var localIsDemo = !local || local.slug === "mirasbakes";
         if (!localIsDemo && local.slug !== shop.slug && storedOwner() === user.id) return false; // own local edits; autosave renames
-        if (lsGet(LS_SYNC, "") === marker && !localIsDemo) return false;
+        if (lsGet(LS_SYNC, "") === marker && !localIsDemo) {
+          // Shop unchanged, but admin may have approved/paused/extended.
+          return sb.from("subscriptions").select("status,valid_until,starts_at")
+            .eq("shop_id", shop.id).order("created_at", { ascending: false }).limit(1).maybeSingle()
+            .then(function (sr) {
+              var sub = sr.data, subs = lsGet(LS_SUBS, {}), prev = subs[shop.slug];
+              if (!sub) {
+                if (!prev) return false;
+                delete subs[shop.slug]; lsSet(LS_SUBS, subs); return true;
+              }
+              var paidUntil = new Date(sub.valid_until).getTime();
+              var next = {
+                slug: shop.slug, shopName: shop.name,
+                verification: sub.status === "active" ? "approved"
+                  : sub.status === "rejected" ? "rejected" : "pending",
+                manualPaused: sub.status === "paused",
+                rejected: sub.status === "rejected",
+                startedAt: new Date(sub.starts_at).getTime(),
+                paidUntil: paidUntil, graceUntil: paidUntil + 2 * DAY,
+                lastUtr: (prev && prev.lastUtr) || ""
+              };
+              if (prev && prev.paidUntil === next.paidUntil &&
+                  prev.manualPaused === next.manualPaused &&
+                  prev.rejected === next.rejected &&
+                  prev.verification === next.verification) return false;
+              subs[shop.slug] = next; lsSet(LS_SUBS, subs);
+              return true;
+            }).catch(function () { return false; });
+        }
         return Promise.all([
           sb.from("products").select("*").eq("shop_id", shop.id).order("sort_order"),
           sb.from("subscriptions").select("status,valid_until,starts_at")
@@ -634,6 +662,7 @@
             })
           });
           var sub = res[1].data;
+          if (!sub) { var subs0 = lsGet(LS_SUBS, {}); delete subs0[shop.slug]; lsSet(LS_SUBS, subs0); }
           if (sub) {
             var subs = lsGet(LS_SUBS, {});
             var paidUntil = new Date(sub.valid_until).getTime();
@@ -666,7 +695,7 @@
 
   document.addEventListener("click", function (e) {
     var btn = e.target.closest ? e.target.closest("#paySubmit") : null;
-    if (!btn || !ready || !user) return;
+    if (!btn || !ready || !user || btn.dataset.busy) return;
     e.preventDefault(); e.stopPropagation();
     var utrInp = $("#payUtr");
     var utr = utrInp ? utrInp.value.replace(/[\s-]/g, "") : "";
@@ -675,7 +704,7 @@
     if (!slugOk(st.slug) || st.slug === "mirasbakes") {
       toast("pick your own shop link first ↑"); return;
     }
-    btn.disabled = true;
+    btn.disabled = true; btn.dataset.busy = "1";
     btn.textContent = "Submitting…";
     var shotImg = $("#payShotPrev img");
     var shotJob = Promise.resolve(null);
@@ -683,7 +712,10 @@
       var path = user.id + "/" + Date.now() + "-payment.jpg";
       shotJob = sb.storage.from("payment-screenshots")
         .upload(path, dataUrlToBlob(shotImg.src), { contentType: "image/jpeg" })
-        .then(function (r) { return r.error ? null : path; });
+        .then(function (r) {
+          if (r.error) { toast("screenshot upload failed — submitting UTR only"); return null; }
+          return path;
+        });
     }
     saveShopToDb()
       .then(function () { return shotJob; })
@@ -731,7 +763,10 @@
           '<button class="small-link" type="button" data-policy="privacy">Privacy Policy</button> · ' +
           '<button class="small-link" type="button" data-policy="refund">Refund Policy</button> · ' +
           '<button class="small-link" type="button" data-policy="learn">Learn more</button></p></div>';
-        $("#payClose2").addEventListener("click", function () { $("#payPop").hidden = true; });
+        $("#payClose2").addEventListener("click", function () {
+          try { sessionStorage.setItem(SS_INTENT, "builder"); localStorage.removeItem(LS_SYNC); } catch (e) {}
+          window.location.reload();
+        });
         $("#payDoneReal").addEventListener("click", function () {
           try { sessionStorage.setItem(SS_INTENT, "builder"); } catch (e) {}
           window.location.reload(); // refresh builder state from saved shop/subscription
@@ -739,7 +774,7 @@
         toast("live ✓ admin verification pending");
       })
       .catch(function (err) {
-        btn.disabled = false;
+        btn.disabled = false; delete btn.dataset.busy;
         btn.textContent = "Submit UTR + start access →";
         toast((err && err.message) || "payment submit failed — try again");
       });
@@ -790,6 +825,11 @@
         var subLine = !sub ? "no subscription"
           : sub.status + " · valid till " + fmtDate(sub.valid_until);
         var paused = sub && sub.status === "paused";
+        var daysLeft = sub ? Math.ceil((new Date(sub.valid_until) - Date.now()) / DAY) : null;
+        var renewDue = sub && ["provisional", "active"].includes(sub.status) && daysLeft <= 7;
+        var renewLine = !sub ? ""
+          : renewDue && daysLeft > 0 ? '<br><b>Renewal reminder: ' + daysLeft + ' day' + (daysLeft === 1 ? "" : "s") + ' left</b>'
+          : renewDue ? '<br><b>Renewal due now — link will pause soon</b>' : "";
         return '<div class="admin-item" data-search="' + esc(searchText) + '">' +
           '<h4>' + esc(brand || shop.slug || "shop") +
           '<span class="badge ' + badgeCls + '">' + esc(pay.status) + '</span></h4>' +
@@ -809,7 +849,13 @@
           '<br>PhonePe check: <b>₹' + esc(pay.amount_inr) + '</b> · UTR <b>' + esc(pay.utr) + '</b>' +
           (ownerNumber ? ' · number <b>' + esc(ownerNumber) + '</b>' : '') +
           '<br>Submitted: ' + new Date(pay.submitted_at).toLocaleString("en-IN") +
-          '<br>Subscription: ' + esc(subLine) + '</p>' +
+          '<br>Subscription: ' + esc(subLine) + renewLine + '</p>' +
+          (renewDue && ownerNumber
+            ? '<p class="admin-meta"><a target="_blank" rel="noopener" href="https://wa.me/91' + esc(ownerNumber) +
+              '?text=' + encodeURIComponent("Hi " + (ownerName || brand) + ", your okshop link okcool.in/" + shop.slug +
+                " renews soon (₹399/month). Renew here: https://okcool.in/okshop/ — same link, no rebuild.") +
+              '">Send renewal reminder on WhatsApp →</a></p>'
+            : '') +
           (pay.screenshot_url
             ? '<img class="shot" src="' + esc(pay.screenshot_url) + '" alt="Payment screenshot">'
             : '<p class="admin-meta">No screenshot — check the UTR in PhonePe history.</p>') +
@@ -849,6 +895,12 @@
       toast("UTR copied — " + utr);
       return;
     }
+    if ((act === "reject" || act === "pause") &&
+        !window.confirm(act === "reject"
+          ? "Reject this payment? The shop link will pause (data stays safe)."
+          : "Pause this shop link?")) return;
+    var item = btn.closest(".admin-item");
+    if (item) Array.prototype.forEach.call(item.querySelectorAll("button"), function (b) { b.disabled = true; });
     btn.disabled = true;
     authHeaders().then(function (headers) {
       return fetch("/api/admin-review", {
@@ -867,6 +919,7 @@
         openRealAdmin();
       });
     }).catch(function (err) {
+      if (item) Array.prototype.forEach.call(item.querySelectorAll("button"), function (b) { b.disabled = false; });
       btn.disabled = false;
       toast((err && err.message) || "admin action failed");
     });
