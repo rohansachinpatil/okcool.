@@ -69,6 +69,23 @@ export default async function handler(req, res) {
     // The subscription THIS payment bought — never the shop's latest, so
     // reviewing an old payment can't pause/activate a newer period.
     const sub = await subForPayment(payment.id);
+    // Already approved but shop never went live (missing/expired sub):
+    // approving again heals activation instead of erroring.
+    if (action === 'approve' && payment.status === 'approved'
+        && (!sub || (sub.status !== 'paused' && new Date(sub.grace_until) <= new Date()))) {
+      const validUntil = new Date(Date.now() + PERIOD_DAYS * 864e5);
+      const dates = {
+        status: 'active', valid_until: validUntil.toISOString(),
+        grace_until: new Date(validUntil.getTime() + GRACE_DAYS * 864e5).toISOString(),
+      };
+      const { error: healErr } = sub
+        ? await admin.from('subscriptions').update(dates).eq('id', sub.id)
+        : await admin.from('subscriptions').insert({
+            shop_id: payment.shop_id, payment_id: payment.id,
+            starts_at: new Date().toISOString(), ...dates });
+      if (healErr) return json(res, 500, { error: 'Activation failed — try again' });
+      return json(res, 200, { ok: true, healed: true });
+    }
     const plan = planReview({ action, paymentStatus: payment.status, subStatus: sub?.status });
     if (plan.error) return json(res, plan.status, { error: plan.error });
 
@@ -82,8 +99,30 @@ export default async function handler(req, res) {
     if (upErr || !updated) return json(res, 409, { error: 'Already reviewed — refresh the panel' });
 
     if (sub) {
-      await admin.from('subscriptions')
-        .update({ status: plan.subStatus }).eq('id', sub.id);
+      const patch = { status: plan.subStatus };
+      // Approve must actually publish: if the period already ran out
+      // (old/test payment), restart the 30 days from approval.
+      if (action === 'approve' && plan.subStatus === 'active'
+          && new Date(sub.grace_until) <= new Date()) {
+        const validUntil = new Date(Date.now() + PERIOD_DAYS * 864e5);
+        patch.valid_until = validUntil.toISOString();
+        patch.grace_until = new Date(validUntil.getTime() + GRACE_DAYS * 864e5).toISOString();
+      }
+      const { error: subErr } = await admin.from('subscriptions')
+        .update(patch).eq('id', sub.id);
+      if (subErr) return json(res, 500, { error: 'Approved, but subscription update failed — refresh and retry' });
+    } else if (action === 'approve') {
+      // Payment row exists but its subscription never got created
+      // (half-finished submit): approving must create it, else the
+      // shop link stays paused forever.
+      const validUntil = new Date(Date.now() + PERIOD_DAYS * 864e5);
+      const { error: insErr } = await admin.from('subscriptions').insert({
+        shop_id: payment.shop_id, payment_id: payment.id, status: 'active',
+        starts_at: new Date().toISOString(),
+        valid_until: validUntil.toISOString(),
+        grace_until: new Date(validUntil.getTime() + GRACE_DAYS * 864e5).toISOString(),
+      });
+      if (insErr) return json(res, 500, { error: 'Approved, but activation failed — refresh and retry' });
     }
     await logEvent(payment.shop_id, sub?.id, payment.id, adminUser.id,
       action === 'approve' ? 'approved' : 'rejected', note);
