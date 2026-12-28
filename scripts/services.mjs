@@ -3,7 +3,7 @@ export default {
     slug: 'website-development',
     name: 'Website development',
     title: 'Website development in Nashik from ₹999',
-    summary: 'Compare mobile-first websites for Nashik businesses, from a ₹999 static catalogue to an advanced website with automation. See one-time prices and exclusions.',
+    summary: 'Compare mobile-first websites for Nashik businesses, from a ₹999 single-page static catalogue to an advanced website with automation. See one-time prices and exclusions.',
     intro: 'A bakery might need a menu that customers can send to friends. A shop that changes its collections every week needs a way to edit its own listings. That difference matters when you choose a website.',
     image: 'o-2.webp',
     guide: 'website-cost-india',
@@ -13,11 +13,11 @@ export default {
 <h2>Compare one-time prices</h2>
 <dl class="plans">
   <dt><a href="/#build?items=web&amp;plan=static">Static site · ₹999</a></dt>
-  <dd>Special offer closing soon. This is a fixed portfolio or product catalogue. The price excludes a domain, admin panel, changes and maintenance.</dd>
+  <dd>Special offer closing soon. This is a single-page, fixed portfolio or product catalogue. The price excludes a domain, admin panel, changes and maintenance.</dd>
   <dt><a href="/#build?items=web&amp;plan=business">Business website · ₹4,999</a></dt>
-  <dd>Domain, SEO setup, changes and maintenance. Excludes admin panel, automation and advanced 3D design.</dd>
+  <dd>Multiple pages with domain, SEO setup, changes and maintenance. Excludes admin panel, AEO setup, automation and advanced 3D design.</dd>
   <dt><a href="/#build?items=web&amp;plan=advanced">Advanced website · ₹9,999</a></dt>
-  <dd>Includes the business website features plus admin panel, automation, advanced 3D design options, SEO and maintenance support.</dd>
+  <dd>Includes the business website features plus admin panel, AEO setup, automation, advanced 3D design options, SEO and maintenance support. AEO helps AI search tools understand your business; visibility is not guaranteed.</dd>
   <dt><a href="/#build?items=app">Android app · ₹14,999</a></dt>
   <dd>Offer your services in a mobile app with a Google Play Store listing. Tell us what customers should be able to do inside the app.</dd>
 </dl>
@@ -30,15 +30,15 @@ export default {
     slug: 'meta-ads-management',
     name: 'Meta ads management',
     title: 'Meta ads management in Nashik',
-    summary: 'Plan Facebook and Instagram campaigns with ok cool. in Nashik. Management costs ₹7,999 per month and includes reply automation and the ₹999 static site.',
-    intro: 'We manage Facebook and Instagram ads for businesses in Nashik and across India. The ₹7,999 monthly service includes inbox and comment automation plus the ₹999 static website at no extra charge.',
+    summary: 'Plan Facebook and Instagram campaigns with ok cool. in Nashik. Management costs ₹7,999 per month and includes reply automation and the ₹999 single-page static site.',
+    intro: 'We manage Facebook and Instagram ads for businesses in Nashik and across India. The ₹7,999 monthly service includes inbox and comment automation plus the ₹999 single-page static website at no extra charge.',
     image: 'V-1.webp',
     guide: 'meta-ads-budget-india',
     action: 'Estimate my campaign',
     items: 'ads',
     body: `
 <h2>Which website comes with the ads?</h2>
-<p>You can use the included static site as a portfolio or product catalogue. It excludes a domain, an admin panel, changes and maintenance. The business website, advanced website and Android app are <a href="/services/website-development/">separate one-time purchases</a>.</p>
+<p>You can use the included single-page static site as a portfolio or product catalogue. It excludes a domain, an admin panel, changes and maintenance. The business website, advanced website and Android app are <a href="/services/website-development/">separate one-time purchases</a>.</p>
 <h2>Start with a useful enquiry</h2>
 <p>For a holiday villa near Nashik, the difference between “How much?” and “Is the villa free for six people next Saturday?” changes how quickly the owner can quote. Here’s how we’d plan that campaign.</p>
 <ol>
