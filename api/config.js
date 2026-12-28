@@ -1,0 +1,1 @@
+export default function handler(req,res){res.setHeader('Cache-Control','no-store');res.status(200).json({supabaseUrl:process.env.SUPABASE_URL||'https://rnqotjtlrtanfceceuve.supabase.co',supabaseAnonKey:process.env.SUPABASE_ANON_KEY||'',upiId:'7020672694@axl',price:399});}
