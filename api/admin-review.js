@@ -24,6 +24,10 @@ export default async function handler(req, res) {
   const adminUser = await requireAdmin(req);
   if (!adminUser) return json(res, 403, { error: 'Admin only' });
 
+  if (req.method === 'GET' && req.query && req.query.check) {
+    return json(res, 200, { admin: true }); // allowlist check only, no data
+  }
+
   if (req.method === 'GET') {
     const { data: payments } = await admin
       .from('payments')
