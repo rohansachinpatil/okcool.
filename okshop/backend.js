@@ -87,6 +87,40 @@
     };
   }
 
+  /* Mobile hint: builder is easier on desktop. English, dismissible,
+     dismissal remembered on this device. */
+  var LS_DESKTOP_HINT = "okshop.desktopHint.dismissed";
+  function maybeShowDesktopHint() {
+    try { if (localStorage.getItem(LS_DESKTOP_HINT)) return; } catch (e) {}
+    if (window.innerWidth > 820) return;
+    if ($("#desktopHint")) return;
+    var wrap = document.createElement("div");
+    wrap.id = "desktopHint";
+    wrap.style.cssText = "position:fixed;inset:0;z-index:160;background:rgba(22,21,19,.45);" +
+      "display:flex;align-items:center;justify-content:center;padding:22px 16px";
+    wrap.innerHTML =
+      '<div class="pay-card" role="dialog" aria-modal="true" aria-label="Use desktop for a better experience" style="text-align:center;max-width:420px">' +
+      '<button class="pay-x" type="button" id="desktopHintClose" aria-label="Close">×</button>' +
+      '<h3>use desktop for a better experience ↑</h3>' +
+      '<p class="pay-sub">Building your shop is easier on a desktop or laptop — bigger screen, faster editing. ' +
+      'You can continue here on mobile too, everything works.</p>' +
+      '<div class="pay-row"><button class="b-btn yellow" type="button" id="desktopHintOk">Continue on mobile →</button></div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    function dismiss() {
+      try { localStorage.setItem(LS_DESKTOP_HINT, "1"); } catch (e) {}
+      wrap.remove();
+    }
+    $("#desktopHintClose", wrap).addEventListener("click", dismiss);
+    $("#desktopHintOk", wrap).addEventListener("click", dismiss);
+    wrap.addEventListener("click", function (e) { if (e.target === wrap) dismiss(); });
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function () { setTimeout(maybeShowDesktopHint, 600); });
+  } else {
+    setTimeout(maybeShowDesktopHint, 600);
+  }
+
   /* ---------------------------------------------------------- login UI */
   var loginBtn = document.createElement("button");
   loginBtn.type = "button";
