@@ -212,7 +212,11 @@
     }
   }
   function guardEntry(e, intent, slug) {
-    if (configFailed) return false; // backend not configured: original demo flow
+    if (configFailed) {
+      e.preventDefault(); e.stopPropagation();
+      toast("login setup pending — please try again shortly");
+      return true;
+    }
     if (ready && user && detailsDone === true && intent !== "admin") return false;
     e.preventDefault(); e.stopPropagation();
     if (!ready) { toast("login setup is still loading — try again in a second"); return true; }
@@ -359,9 +363,14 @@
       });
   }
 
+  var RESERVED_SLUGS = ["okshop","blog","services","assets","scripts","api","privacy","terms","refund","shop","index","admin","login","www","okcool"];
   function saveShopToDb() {
     var st = localShop();
-    if (!user || !st || !slugOk(st.slug)) return Promise.resolve(null);
+    if (!user || !st) return Promise.resolve(null);
+    if (!slugOk(st.slug) || RESERVED_SLUGS.indexOf(st.slug) >= 0) {
+      toast("pick a shop link with at least 3 letters/numbers ↑");
+      return Promise.reject(new Error("Pick a shop link with at least 3 letters/numbers"));
+    }
     if (st.slug === "mirasbakes") return Promise.resolve(null); // Mira demo: never claim it
     if (saving) { saveQueued = true; return Promise.resolve(shopId); }
     saving = true;

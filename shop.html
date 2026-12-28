@@ -1,1 +1,87 @@
-<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Shop — okshop.</title><style>body{font-family:system-ui,sans-serif;text-align:center;padding:64px 20px;color:#111}</style></head><body><h1 id=t>Loading shop…</h1><p id=m>Checking this shop link.</p><script>const slug=new URLSearchParams(location.search).get('slug')||location.pathname.replace(/^\/|\/$/g,'');fetch('/api/shop-status?slug='+encodeURIComponent(slug)).then(r=>r.json()).then(d=>{document.getElementById('t').textContent=d.status==='live'?(d.shop?.name||slug):d.status==='paused'?'This shop is paused':'Shop not found';document.getElementById('m').textContent=d.status==='live'?'Shop page wiring in progress.':'Please check the link or contact the shop owner.'}).catch(()=>{document.getElementById('t').textContent='Shop unavailable'})</script></body></html>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shop — okshop.</title>
+<meta name="description" content="Shop page by okshop. — products, prices and WhatsApp ordering.">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f7f5ef;color:#161513}
+.wrap{max-width:980px;margin:0 auto;padding:20px 16px 90px}
+.cover{width:100%;height:220px;object-fit:cover;border-radius:20px}
+.head{text-align:center;padding:26px 8px 8px}.logo{width:76px;height:76px;border-radius:50%;object-fit:cover;margin:0 auto}
+h1{font-size:clamp(30px,7vw,52px);margin:10px 0 4px;line-height:1.05}.tag{color:#555;margin:4px 0}.url{color:#777;font-size:14px}
+.offer{background:#ffe45e;border:2px solid #161513;border-radius:14px;padding:12px 16px;text-align:center;font-weight:700;margin:18px 0}
+.meta{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;color:#444;font-size:14px;margin:12px 0}
+.meta span{background:#fff;border:1px solid #ddd;border-radius:999px;padding:6px 12px}
+.search{width:100%;padding:14px 16px;border:2px solid #161513;border-radius:999px;font-size:16px;margin:14px 0;background:#fff}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px}.chip{flex:0 0 auto;border:2px solid #161513;background:#fff;border-radius:999px;padding:8px 14px;font-weight:700;cursor:pointer}
+.chip.on{background:#161513;color:#fff}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+@media(min-width:760px){.grid{grid-template-columns:repeat(3,1fr)}.cover{height:320px}}
+.card{background:#fff;border:1px solid #e3ded2;border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
+.card img{width:100%;aspect-ratio:1;object-fit:cover;background:#eee}
+.body{padding:12px;display:flex;flex-direction:column;gap:6px;flex:1}.name{font-weight:800;line-height:1.25}
+.desc{color:#666;font-size:14px;line-height:1.4}.badge{align-self:flex-start;background:#ffe45e;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:800;text-transform:capitalize}
+.price{font-weight:900;font-size:18px}.mrp{color:#999;text-decoration:line-through;font-weight:600;font-size:14px}.off{color:#178a4c;font-size:13px;font-weight:800}
+.buy{margin-top:auto;display:block;text-align:center;background:#161513;color:#fff;text-decoration:none;font-weight:800;border-radius:999px;padding:12px}
+.buy.off{background:#bbb;pointer-events:none}
+.bar{position:fixed;left:12px;right:12px;bottom:12px;max-width:640px;margin:auto;background:#161513;color:#fff;border-radius:999px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;text-decoration:none;font-weight:800;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.empty{text-align:center;padding:70px 16px}.empty h1{font-size:34px}.foot{text-align:center;color:#888;font-size:13px;margin-top:34px}.foot a{color:#555}
+.gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0}.gallery img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:14px}
+</style></head><body>
+<main class="wrap" id="app"><div class="empty"><h1>Loading shop…</h1><p>One moment.</p></div></main>
+<script>
+(function(){
+"use strict";
+var slug=new URLSearchParams(location.search).get("slug")||location.pathname.replace(/^\/|\/$/g,"");
+var app=document.getElementById("app");
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function empty(t,m){app.innerHTML='<div class="empty"><h1>'+esc(t)+'</h1><p>'+esc(m)+'</p><p><a href="/okshop/">Make your own shop page →</a></p></div>'}
+fetch("/api/shop-status?slug="+encodeURIComponent(slug)).then(function(r){return r.json()}).then(function(d){
+ if(d.status==="paused")return empty("This shop is paused","Please check back later, or contact the shop owner.");
+ if(d.status!=="live"||!d.shop)return empty("Shop not found","Please check the link and try again.");
+ var s=d.shop,products=d.products||[],wa=String(s.whatsapp||"").replace(/\D/g,"");
+ document.title=s.name+" — okshop.";
+ var cats=["All"];products.forEach(function(p){if(p.category&&cats.indexOf(p.category)<0)cats.push(p.category)});
+ function card(p){
+  var off=p.mrp_inr&&p.mrp_inr>p.price_inr?Math.round((1-p.price_inr/p.mrp_inr)*100):0;
+  var text="Hi "+s.name+"! I want to order: "+p.name+" — ₹"+p.price_inr+"/- (okcool.in/"+s.slug+")";
+  return '<article class="card" data-cat="'+esc(p.category||"")+'" data-name="'+esc((p.name+" "+(p.description||"")).toLowerCase())+'">'
+   +(p.image_url?'<img src="'+esc(p.image_url)+'" alt="'+esc(p.name)+'" loading="lazy">':"")
+   +'<div class="body">'+(p.badge?'<span class="badge">'+esc(p.badge)+'</span>':"")
+   +'<div class="name">'+esc(p.name)+'</div>'
+   +(p.description?'<div class="desc">'+esc(p.description)+'</div>':"")
+   +'<div class="price">₹'+esc(p.price_inr)+(p.mrp_inr?' <span class="mrp">₹'+esc(p.mrp_inr)+'</span>':"")
+   +(off?' <span class="off">'+off+'% off</span>':"")+'</div>'
+   +(p.in_stock===false?'<span class="buy off">Sold out</span>'
+     :wa?'<a class="buy" target="_blank" rel="noopener" href="https://wa.me/'+wa+'?text='+encodeURIComponent(text)+'">Buy on WhatsApp →</a>':"")
+   +'</div></article>';
+ }
+ var meta=[];
+ if(s.rating)meta.push("★ "+s.rating+(s.reviewCount?" · "+s.reviewCount+" Google reviews":""));
+ if(s.timings)meta.push(s.timings);if(s.location)meta.push(s.location);if(s.delivery_info)meta.push(s.delivery_info);
+ app.innerHTML=
+  (s.cover_url?'<img class="cover" src="'+esc(s.cover_url)+'" alt="">':"")
+  +'<header class="head">'+(s.logo_url?'<img class="logo" src="'+esc(s.logo_url)+'" alt="">':"")
+  +'<h1>'+esc(s.name)+'</h1>'
+  +(s.tagline?'<p class="tag">'+esc(s.tagline)+'</p>':"")
+  +(s.about?'<p class="tag">'+esc(s.about)+'</p>':"")
+  +'<p class="url">okcool.in/'+esc(s.slug)+'</p></header>'
+  +(s.offer_banner?'<div class="offer">'+esc(s.offer_banner)+'</div>':"")
+  +(meta.length?'<div class="meta">'+meta.map(function(m){return"<span>"+esc(m)+"</span>"}).join("")+"</div>":"")
+  +(s.gallery&&s.gallery.length?'<div class="gallery">'+s.gallery.map(function(g){return'<img src="'+esc(g)+'" alt="" loading="lazy">'}).join("")+"</div>":"")
+  +'<input class="search" id="q" type="search" placeholder="Search products…" aria-label="Search products">'
+  +'<div class="chips" id="chips">'+cats.map(function(c,i){return'<button class="chip'+(i?"":" on")+'" type="button" data-cat="'+esc(c)+'">'+esc(c)+"</button>"}).join("")+"</div>"
+  +'<section class="grid">'+(products.length?products.map(card).join(""):"<p>No products yet.</p>")+"</section>"
+  +'<p class="foot">made with <a href="/okshop/">okshop.</a> · <a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p>'
+  +(wa?'<a class="bar" target="_blank" rel="noopener" href="https://wa.me/'+wa+'?text='+encodeURIComponent("Hi "+s.name+"! I saw your shop at okcool.in/"+s.slug)+'"><span>'+esc(s.name)+'</span><span>WhatsApp →</span></a>':"");
+ var cat="All",q=document.getElementById("q");
+ function filter(){var n=q.value.trim().toLowerCase();
+  Array.prototype.forEach.call(document.querySelectorAll(".card"),function(el){
+   el.style.display=((cat==="All"||el.getAttribute("data-cat")===cat)&&(!n||el.getAttribute("data-name").indexOf(n)>=0))?"":"none";});}
+ q.addEventListener("input",filter);
+ document.getElementById("chips").addEventListener("click",function(e){
+  var b=e.target.closest(".chip");if(!b)return;cat=b.getAttribute("data-cat");
+  Array.prototype.forEach.call(document.querySelectorAll(".chip"),function(x){x.classList.toggle("on",x===b)});filter();});
+}).catch(function(){empty("Shop unavailable","Please try again in a moment.")});
+})();
+</script></body></html>
