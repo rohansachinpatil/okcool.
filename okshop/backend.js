@@ -1,0 +1,717 @@
+/* okshop. backend wiring — Google login, Supabase save, payment/admin APIs.
+   The Mira doodle page (index.html) is untouched apart from loading this
+   file; all wiring reuses its existing builder / pay / admin UI.
+   Config (Supabase URL + anon key, UPI id, price) comes from /api/config.
+   If config is unavailable the page keeps its original demo behaviour,
+   except builder entry, which asks for login first once config is ready. */
+(function () {
+  "use strict";
+
+  var LS_SHOP = "okshop.doodle.v1.shop";
+  var LS_SUBS = "okshop.doodle.v1.subs";
+  var LS_PAYS = "okshop.doodle.v1.payments";
+  var LS_SYNC = "okshop.backend.synced";
+  var LS_DETAILS = "okshop.backend.details";
+  var SS_INTENT = "okshop.backend.intent";
+  var SS_SLUG = "okshop.backend.slug";
+  var DAY = 86400000;
+
+  var cfg = null, sb = null, user = null, ready = false, configFailed = false;
+  var shopId = null, saving = false, saveQueued = false;
+  var detailsDone = null, pendingEntry = null; // null = not checked yet
+  var lastRaw = null, lastChangeAt = 0, lastSavedRaw = null, lastErrAt = 0;
+
+  function $(s, c) { return (c || document).querySelector(s); }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function lsGet(k, fb) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch (e) { return fb; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function toast(msg) {
+    var el = $("#bToast"); if (!el) return;
+    el.textContent = msg; el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.classList.remove("show"); }, 3000);
+  }
+  function fmtDate(ts) {
+    return new Date(ts).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  }
+  function localShop() { return lsGet(LS_SHOP, null); }
+  function slugOk(slug) { return /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(slug || ""); }
+
+  /* ---------------------------------------------------------- login UI */
+  var loginBtn = document.createElement("button");
+  loginBtn.type = "button";
+  loginBtn.className = "b-mini";
+  loginBtn.id = "bLoginBtn";
+  loginBtn.textContent = "Login with Google";
+  var adminBtn = $("#bAdminBtn");
+  if (adminBtn && adminBtn.parentNode) adminBtn.parentNode.insertBefore(loginBtn, adminBtn);
+
+  function paintLogin() {
+    if (user) {
+      var who = (user.email || "logged in").split("@")[0];
+      loginBtn.textContent = who + " · Logout";
+      loginBtn.title = user.email || "";
+    } else {
+      loginBtn.textContent = "Login with Google";
+      loginBtn.title = "";
+    }
+    if (ready) {
+      if (adminBtn) adminBtn.textContent = "Admin";
+      var ma = $("#menuAdmin");
+      if (ma) ma.textContent = "Admin panel →";
+    }
+  }
+
+  function signIn(intent, slug) {
+    try {
+      sessionStorage.setItem(SS_INTENT, intent || "builder");
+      if (slug) sessionStorage.setItem(SS_SLUG, slug);
+      else sessionStorage.removeItem(SS_SLUG);
+    } catch (e) {}
+    if (!sb) { toast("login setup is still loading — try again in a second"); return; }
+    toast("login with Google first ↑");
+    sb.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: window.location.origin + window.location.pathname + "?builder=1" }
+    }).then(function (r) {
+      if (r && r.error) toast("login failed — " + r.error.message);
+    });
+  }
+
+  loginBtn.addEventListener("click", function () {
+    if (!ready) { toast(configFailed ? "login setup pending — config missing" : "login setup is still loading — try again in a second"); return; }
+    if (user) {
+      sb.auth.signOut().then(function () {
+        user = null; shopId = null; detailsDone = null;
+        try { localStorage.removeItem(LS_SYNC); } catch (e) {}
+        paintLogin(); toast("logged out");
+      });
+    } else {
+      signIn("builder");
+    }
+  });
+
+  /* Builder entry = login first. Intercept every way into the builder
+     (menu, "edit Mira", claim-link form, admin) before it opens. */
+  function proceedEntry(intent, slug) {
+    if (intent === "admin") { openRealAdmin(); return; }
+    if (window.__openBuilder) window.__openBuilder(slug || undefined);
+    if (intent === "publish") {
+      var pub = $("#bPublish");
+      if (pub) setTimeout(function () { pub.click(); }, 80);
+    }
+  }
+  function guardEntry(e, intent, slug) {
+    if (configFailed) return false; // backend not configured: original demo flow
+    if (ready && user && detailsDone === true && intent !== "admin") return false;
+    e.preventDefault(); e.stopPropagation();
+    if (!ready) { toast("login setup is still loading — try again in a second"); return true; }
+    if (!user) { signIn(intent, slug); return true; }
+    if (detailsDone === true) { proceedEntry(intent, slug); return true; }
+    pendingEntry = { intent: intent, slug: slug };
+    checkDetails().then(function (done) {
+      if (done) { var p = pendingEntry; pendingEntry = null; proceedEntry(p.intent, p.slug); }
+      else showDetailsForm();
+    });
+    return true;
+  }
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest ? e.target : null;
+    if (!t) return;
+    if (t.closest("#menuBuilder") || t.closest("#editMira")) guardEntry(e, "builder");
+    else if (t.closest("#menuAdmin") || t.closest("#bAdminBtn")) guardEntry(e, "admin");
+    else if (t.closest("#bPublish") || t.closest("#bSubPay")) guardEntry(e, "publish");
+  }, true);
+
+  /* Basic details after login — brand name, description,
+     owner / team member name, number. Nothing more. */
+  function checkDetails() {
+    if (!user) return Promise.resolve(false);
+    var saved = lsGet(LS_DETAILS, null);
+    if (saved && saved.userId === user.id && saved.brand && saved.ownerName && saved.number) {
+      detailsDone = true;
+      return Promise.resolve(true);
+    }
+    return Promise.all([
+      sb.from("profiles").select("display_name").eq("id", user.id).maybeSingle(),
+      sb.from("shops").select("id,name,about,whatsapp,sections").eq("owner_id", user.id)
+        .order("created_at").limit(1).maybeSingle()
+    ]).then(function (res) {
+      var profile = res[0].data, shop = res[1].data;
+      if (shop) shopId = shop.id;
+      var extra = (shop && shop.sections && shop.sections._extra) || {};
+      var ownerName = extra.ownerName || (profile && profile.display_name) || "";
+      if (shop && shop.name && ownerName && shop.whatsapp) {
+        lsSet(LS_DETAILS, {
+          userId: user.id, brand: shop.name, description: shop.about || "",
+          ownerName: ownerName, number: shop.whatsapp
+        });
+        detailsDone = true;
+        return true;
+      }
+      detailsDone = false;
+      return false;
+    }).catch(function () { detailsDone = false; return false; });
+  }
+
+  function showDetailsForm() {
+    var saved = lsGet(LS_DETAILS, {}) || {};
+    var st = localShop() || {};
+    var brand = saved.brand || (st.slug !== "mirasbakes" ? st.name || "" : "");
+    var wrap = document.createElement("div");
+    wrap.id = "detailsPop";
+    wrap.style.cssText = "position:fixed;inset:0;z-index:140;background:rgba(22,21,19,.45);" +
+      "overflow-y:auto;-webkit-overflow-scrolling:touch;padding:22px 16px";
+    wrap.innerHTML =
+      '<div class="pay-card" role="dialog" aria-modal="true" aria-label="Your basic details">' +
+      '<h3>your basic details</h3>' +
+      '<p class="pay-sub">just these — then your builder opens ↑</p>' +
+      '<div class="b-field"><label for="dBrand">Brand name</label>' +
+      '<input class="b-input" id="dBrand" type="text" autocomplete="organization" placeholder="e.g. Mira\'s Bakes" value="' + esc(brand) + '"></div>' +
+      '<div class="b-field"><label for="dDesc">Description</label>' +
+      '<textarea class="b-input" id="dDesc" rows="3" placeholder="what do you sell? one-two lines">' +
+      esc(saved.description || (st.slug !== "mirasbakes" ? st.about || "" : "")) + '</textarea></div>' +
+      '<div class="b-field"><label for="dOwner">Owner / team member name</label>' +
+      '<input class="b-input" id="dOwner" type="text" autocomplete="name" placeholder="your name" value="' + esc(saved.ownerName || "") + '"></div>' +
+      '<div class="b-field"><label for="dNumber">Mobile / WhatsApp number</label>' +
+      '<input class="b-input" id="dNumber" type="tel" inputmode="tel" autocomplete="tel" placeholder="98XXXXXXXX" value="' + esc(saved.number || st.whatsapp || "") + '">' +
+      '<p class="b-note">UPI / PhonePe var jo number aahe toch tak — payment check easy hoil ↑</p></div>' +
+      '<div class="pay-row"><button class="b-btn yellow" type="button" id="dSave">Save + open builder →</button></div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    $("#dBrand", wrap).focus();
+    $("#dSave", wrap).addEventListener("click", function () {
+      var brandName = $("#dBrand", wrap).value.trim();
+      var description = $("#dDesc", wrap).value.trim();
+      var ownerName = $("#dOwner", wrap).value.trim();
+      var number = $("#dNumber", wrap).value.replace(/\D/g, "");
+      if (number.length === 12 && number.indexOf("91") === 0) number = number.slice(2);
+      if (!brandName) { toast("brand name tak ↑"); $("#dBrand", wrap).focus(); return; }
+      if (!ownerName) { toast("owner / team member name tak ↑"); $("#dOwner", wrap).focus(); return; }
+      if (!/^[6-9]\d{9}$/.test(number)) { toast("10-digit mobile number tak ↑"); $("#dNumber", wrap).focus(); return; }
+      var btn = $("#dSave", wrap);
+      btn.disabled = true; btn.textContent = "Saving…";
+      lsSet(LS_DETAILS, {
+        userId: user.id, brand: brandName, description: description,
+        ownerName: ownerName, number: number
+      });
+      // Seed the builder shop with these details (slug from brand if still Mira demo).
+      var shop = localShop() || {};
+      var pendingSlug = pendingEntry && pendingEntry.slug;
+      shop.name = brandName;
+      if (description) shop.about = description;
+      shop.whatsapp = "91" + number;
+      if (!shop.slug || shop.slug === "mirasbakes") {
+        shop.slug = pendingSlug ||
+          brandName.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 24) || "yourbrand";
+      }
+      lsSet(LS_SHOP, shop);
+      detailsDone = true;
+      sb.from("profiles").update({ display_name: ownerName }).eq("id", user.id)
+        .then(function () {}, function () {});
+      wrap.remove();
+      toast("details saved ✓");
+      var p = pendingEntry || { intent: "builder" };
+      pendingEntry = null;
+      // Reload once so the builder closure picks up brand/description/number.
+      try {
+        sessionStorage.setItem(SS_INTENT, p.intent || "builder");
+        if (p.slug) sessionStorage.setItem(SS_SLUG, p.slug);
+      } catch (e) {}
+      window.location.reload();
+    });
+  }
+
+  var claim = $("#claim");
+  if (claim) claim.addEventListener("submit", function (e) {
+    var inp = $("#claimInput");
+    var slug = inp ? inp.value.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 24) : "";
+    guardEntry(e, "builder", slug || undefined);
+  }, true);
+
+  /* ------------------------------------------------- state <-> database */
+  function dataUrlToBlob(u) {
+    var parts = u.split(","), mime = (parts[0].match(/:(.*?);/) || [])[1] || "image/jpeg";
+    var bin = atob(parts[1] || ""), arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+  }
+  function uploadImage(value, name) {
+    if (!value) return Promise.resolve(null);
+    if (/^https?:\/\//i.test(value)) return Promise.resolve(value);
+    if (!/^data:image\//.test(value)) return Promise.resolve(null);
+    var path = user.id + "/" + name + ".jpg";
+    return sb.storage.from("shop-images")
+      .upload(path, dataUrlToBlob(value), { upsert: true, contentType: "image/jpeg" })
+      .then(function (r) {
+        if (r.error) throw r.error;
+        return sb.storage.from("shop-images").getPublicUrl(path).data.publicUrl;
+      });
+  }
+
+  function saveShopToDb() {
+    var st = localShop();
+    if (!user || !st || !slugOk(st.slug)) return Promise.resolve(null);
+    if (st.slug === "mirasbakes") return Promise.resolve(null); // Mira demo: never claim it
+    if (saving) { saveQueued = true; return Promise.resolve(shopId); }
+    saving = true;
+    var gallery = Array.isArray(st.gallery) ? st.gallery : [];
+    var products = Array.isArray(st.products) ? st.products : [];
+    var jobs = [
+      uploadImage(st.logo, st.slug + "-logo"),
+      uploadImage(st.cover, st.slug + "-cover")
+    ].concat(gallery.map(function (g, i) { return uploadImage(g, st.slug + "-gallery-" + i); }))
+     .concat(products.map(function (p, i) { return uploadImage(p.img, st.slug + "-product-" + i); }));
+
+    return Promise.all(jobs).then(function (urls) {
+      var logoUrl = urls[0], coverUrl = urls[1];
+      var galleryUrls = urls.slice(2, 2 + gallery.length).filter(Boolean);
+      var productUrls = urls.slice(2 + gallery.length);
+      var sections = {};
+      Object.keys(st.sections || {}).forEach(function (k) { sections[k] = st.sections[k]; });
+      sections._extra = {
+        reviewCount: st.reviewCount || 0,
+        categories: st.categories || [],
+        gallery: galleryUrls,
+        custom: st.custom || "",
+        ownerName: (lsGet(LS_DETAILS, {}) || {}).ownerName || "",
+        ownerNumber: (lsGet(LS_DETAILS, {}) || {}).number || "",
+        brand: (lsGet(LS_DETAILS, {}) || {}).brand || st.name || "",
+        description: (lsGet(LS_DETAILS, {}) || {}).description || st.about || ""
+      };
+      var row = {
+        owner_id: user.id,
+        slug: st.slug,
+        name: st.name || st.slug,
+        tagline: st.tagline || null,
+        about: st.about || null,
+        whatsapp: (st.whatsapp || "").replace(/\D/g, "") || null,
+        template: ["doodle", "boutique", "clean", "bold"].indexOf(st.template) >= 0 ? st.template : "doodle",
+        accent_color: st.accent || "green",
+        font: st.font || "doodle",
+        logo_url: logoUrl,
+        cover_url: coverUrl,
+        offer_banner: st.announce || null,
+        timings: st.timings || null,
+        location: st.location || null,
+        instagram: st.instagram || null,
+        delivery_info: st.delivery || null,
+        rating: st.rating ? Number(st.rating) : null,
+        sections: sections
+      };
+      var q = shopId
+        ? sb.from("shops").update(row).eq("id", shopId).select().single()
+        : sb.from("shops").insert(row).select().single();
+      return q.then(function (r) {
+        if (r.error) throw r.error;
+        shopId = r.data.id;
+        return sb.from("products").delete().eq("shop_id", shopId).then(function (d) {
+          if (d.error) throw d.error;
+          if (!products.length) return shopId;
+          var rows = products.map(function (p, i) {
+            var badge = String(p.badge || "").toLowerCase();
+            var price = Math.max(0, parseInt(p.price, 10) || 0);
+            var mrp = parseInt(p.mrp, 10) || 0;
+            return {
+              shop_id: shopId,
+              name: p.name || "Product",
+              description: p.desc || null,
+              price_inr: price,
+              mrp_inr: mrp > price ? mrp : null,
+              category: p.cat || null,
+              image_url: productUrls[i] || null,
+              badge: (badge === "bestseller" || badge === "new") ? badge : null,
+              in_stock: p.stock !== false,
+              sort_order: i
+            };
+          });
+          return sb.from("products").insert(rows).then(function (ins) {
+            if (ins.error) throw ins.error;
+            return shopId;
+          });
+        });
+      });
+    }).then(function (id) {
+      saving = false;
+      lastSavedRaw = localStorage.getItem(LS_SHOP);
+      if (saveQueued) { saveQueued = false; return saveShopToDb(); }
+      return id;
+    }).catch(function (err) {
+      saving = false; saveQueued = false;
+      var now = Date.now();
+      if (now - lastErrAt > 8000) {
+        lastErrAt = now;
+        toast(err && err.code === "23505"
+          ? "that link is already taken — pick another ↑"
+          : "save failed — " + ((err && err.message) || "try again"));
+      }
+      throw err;
+    });
+  }
+
+  /* Autosave: the builder already writes every edit to localStorage;
+     watch it and push to Supabase once typing settles. */
+  setInterval(function () {
+    if (!ready || !user || saving) return;
+    var raw = null;
+    try { raw = localStorage.getItem(LS_SHOP); } catch (e) {}
+    if (raw !== lastRaw) { lastRaw = raw; lastChangeAt = Date.now(); return; }
+    if (raw && raw !== lastSavedRaw && Date.now() - lastChangeAt > 1200) {
+      saveShopToDb().catch(function () {});
+    }
+  }, 700);
+
+  /* Load the logged-in owner's shop + subscription into the builder's
+     local state (once per change), so the exact doodle UI shows real data. */
+  function hydrate() {
+    if (!user) return Promise.resolve(false);
+    return sb.from("shops").select("*").eq("owner_id", user.id)
+      .order("created_at").limit(1).maybeSingle()
+      .then(function (r) {
+        if (r.error || !r.data) return false;
+        var shop = r.data;
+        shopId = shop.id;
+        var marker = shop.id + ":" + shop.updated_at;
+        var local = localShop();
+        var localIsDemo = !local || local.slug === "mirasbakes";
+        if (!localIsDemo && local.slug !== shop.slug) return false; // keep local edits; autosave renames
+        if (lsGet(LS_SYNC, "") === marker && !localIsDemo) return false;
+        return Promise.all([
+          sb.from("products").select("*").eq("shop_id", shop.id).order("sort_order"),
+          sb.from("subscriptions").select("status,valid_until,starts_at")
+            .eq("shop_id", shop.id).order("created_at", { ascending: false }).limit(1).maybeSingle()
+        ]).then(function (res) {
+          var extra = (shop.sections && shop.sections._extra) || {};
+          var sections = {};
+          Object.keys(shop.sections || {}).forEach(function (k) {
+            if (k !== "_extra") sections[k] = shop.sections[k];
+          });
+          lsSet(LS_SHOP, {
+            name: shop.name, slug: shop.slug,
+            tagline: shop.tagline || "", about: shop.about || "",
+            whatsapp: shop.whatsapp || "", template: shop.template || "doodle",
+            accent: shop.accent_color || "green", custom: extra.custom || "#2f5d46",
+            font: shop.font || "doodle",
+            announce: shop.offer_banner || "",
+            logo: shop.logo_url || "", cover: shop.cover_url || "",
+            gallery: extra.gallery || [],
+            timings: shop.timings || "", location: shop.location || "",
+            instagram: shop.instagram || "", delivery: shop.delivery_info || "",
+            rating: shop.rating ? Number(shop.rating) : 0,
+            reviewCount: extra.reviewCount || 0,
+            sections: sections,
+            categories: extra.categories || [],
+            products: (res[0].data || []).map(function (p) {
+              return {
+                name: p.name, price: p.price_inr, mrp: p.mrp_inr || 0,
+                cat: p.category || "",
+                badge: p.badge === "bestseller" ? "Bestseller" : p.badge === "new" ? "New" : "",
+                stock: p.in_stock !== false, img: p.image_url || "",
+                desc: p.description || ""
+              };
+            })
+          });
+          var sub = res[1].data;
+          if (sub) {
+            var subs = lsGet(LS_SUBS, {});
+            var paidUntil = new Date(sub.valid_until).getTime();
+            subs[shop.slug] = {
+              slug: shop.slug, shopName: shop.name,
+              verification: sub.status === "active" ? "approved"
+                : sub.status === "rejected" ? "rejected" : "pending",
+              manualPaused: sub.status === "paused",
+              rejected: sub.status === "rejected",
+              startedAt: new Date(sub.starts_at).getTime(),
+              paidUntil: paidUntil, graceUntil: paidUntil + 2 * DAY, lastUtr: ""
+            };
+            lsSet(LS_SUBS, subs);
+          }
+          lsSet(LS_SYNC, marker);
+          lastSavedRaw = localStorage.getItem(LS_SHOP);
+          lastRaw = lastSavedRaw;
+          return true;
+        });
+      }).catch(function () { return false; });
+  }
+
+  /* ---------------------------------------------------------- payment */
+  function authHeaders() {
+    return sb.auth.getSession().then(function (r) {
+      var token = r.data && r.data.session && r.data.session.access_token;
+      return { "Content-Type": "application/json", "Authorization": "Bearer " + token };
+    });
+  }
+
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest ? e.target.closest("#paySubmit") : null;
+    if (!btn || !ready || !user) return;
+    e.preventDefault(); e.stopPropagation();
+    var utrInp = $("#payUtr");
+    var utr = utrInp ? utrInp.value.replace(/[\s-]/g, "") : "";
+    var st = localShop() || {};
+    if (!/^\d{12}$/.test(utr)) { toast("enter the 12-digit UTR"); return; }
+    if (!slugOk(st.slug) || st.slug === "mirasbakes") {
+      toast("pick your own shop link first ↑"); return;
+    }
+    btn.disabled = true;
+    btn.textContent = "Submitting…";
+    var shotImg = $("#payShotPrev img");
+    var shotJob = Promise.resolve(null);
+    if (shotImg && /^data:image\//.test(shotImg.src)) {
+      var path = user.id + "/" + Date.now() + "-payment.jpg";
+      shotJob = sb.storage.from("payment-screenshots")
+        .upload(path, dataUrlToBlob(shotImg.src), { contentType: "image/jpeg" })
+        .then(function (r) { return r.error ? null : path; });
+    }
+    saveShopToDb()
+      .then(function () { return shotJob; })
+      .then(function (screenshotPath) {
+        return authHeaders().then(function (headers) {
+          return fetch("/api/submit-payment", {
+            method: "POST", headers: headers,
+            body: JSON.stringify({ shopId: shopId, utr: utr, screenshotPath: screenshotPath })
+          });
+        });
+      })
+      .then(function (res) {
+        return res.json().then(function (body) {
+          if (!res.ok) throw new Error(body.error || "Payment submit failed");
+          return body;
+        });
+      })
+      .then(function (body) {
+        var paidUntil = new Date(body.validUntil).getTime();
+        var subs = lsGet(LS_SUBS, {}), payments = lsGet(LS_PAYS, []);
+        subs[st.slug] = {
+          slug: st.slug, shopName: st.name, verification: "pending",
+          manualPaused: false, rejected: false, startedAt: Date.now(),
+          paidUntil: paidUntil, graceUntil: paidUntil + 2 * DAY, lastUtr: utr
+        };
+        payments.unshift({
+          id: "pay" + Date.now().toString(36), utr: utr, slug: st.slug,
+          shopName: st.name, amount: (cfg && cfg.price) || 399,
+          screenshot: "", submittedAt: Date.now(), status: "pending"
+        });
+        lsSet(LS_SUBS, subs); lsSet(LS_PAYS, payments);
+        var waText = "Hi ok cool. I have paid for okshop.\nShop: " + st.name +
+          "\nLink: okcool.in/" + st.slug + "\nAmount: ₹399\nUTR: " + utr;
+        $("#payCard").innerHTML =
+          '<button class="pay-x" type="button" id="payClose2" aria-label="Close">×</button>' +
+          '<div class="pay-success"><div class="big">your shop is live ✓</div>' +
+          '<p><b>okcool.in/' + esc(st.slug) + '</b> is now live — provisional access, <b>admin verification pending</b>.</p>' +
+          '<p>UTR <b>' + esc(utr) + '</b> · valid till <b>' + fmtDate(paidUntil) + '</b>. ' +
+          'If the payment has not arrived, the admin can pause the link. Your data stays safe.</p>' +
+          '<div class="pay-row"><a class="b-btn" target="_blank" rel="noopener" href="https://wa.me/?text=' +
+          encodeURIComponent(waText) + '">Send the UTR on WhatsApp →</a></div>' +
+          '<div class="pay-row"><button class="b-btn yellow" type="button" id="payDoneReal">Done — view shop →</button></div>' +
+          '<p class="pay-small">By paying, you agree to our ' +
+          '<button class="small-link" type="button" data-policy="terms">Terms</button> · ' +
+          '<button class="small-link" type="button" data-policy="privacy">Privacy Policy</button> · ' +
+          '<button class="small-link" type="button" data-policy="refund">Refund Policy</button> · ' +
+          '<button class="small-link" type="button" data-policy="learn">Learn more</button></p></div>';
+        $("#payClose2").addEventListener("click", function () { $("#payPop").hidden = true; });
+        $("#payDoneReal").addEventListener("click", function () {
+          try { sessionStorage.setItem(SS_INTENT, "builder"); } catch (e) {}
+          window.location.reload(); // refresh builder state from saved shop/subscription
+        });
+        toast("live ✓ admin verification pending");
+      })
+      .catch(function (err) {
+        btn.disabled = false;
+        btn.textContent = "Submit UTR + start access →";
+        toast((err && err.message) || "payment submit failed — try again");
+      });
+  }, true);
+
+  /* ------------------------------------------------------------ admin */
+  function adminShell(inner) {
+    var card = $("#adminCard");
+    card.innerHTML =
+      '<button class="pay-x" type="button" id="adminCloseReal" aria-label="Close admin panel">×</button>' +
+      '<span class="admin-tag">admin panel</span>' +
+      '<h3>UTR verification</h3>' + inner;
+    $("#adminCloseReal").addEventListener("click", function () { $("#adminPop").hidden = true; });
+  }
+
+  function openRealAdmin() {
+    if (window.__openBuilder) window.__openBuilder();
+    $("#adminPop").hidden = false;
+    adminShell('<div class="admin-empty">loading payments…</div>');
+    authHeaders().then(function (headers) {
+      return fetch("/api/admin-review", { headers: headers });
+    }).then(function (res) {
+      return res.json().then(function (body) { return { ok: res.ok, body: body }; });
+    }).then(function (r) {
+      if (!r.ok) {
+        adminShell('<div class="admin-empty">admin only ↑<br>' +
+          esc(r.body.error || "Login with the admin Google account.") + '</div>');
+        return;
+      }
+      var payments = (r.body.payments || []).slice().sort(function (a, b) {
+        var rank = function (x) { return x.status === "pending" ? 0 : 1; };
+        return rank(a) - rank(b) || new Date(b.submitted_at) - new Date(a.submitted_at);
+      }), subs = r.body.subscriptions || [];
+      var latestSub = {};
+      subs.forEach(function (s) { if (!latestSub[s.shop_id]) latestSub[s.shop_id] = s; });
+      var items = payments.map(function (pay) {
+        var shop = pay.shops || {}, sub = latestSub[pay.shop_id];
+        var extra = (shop.sections && shop.sections._extra) || {};
+        var ownerName = extra.ownerName || (pay.profiles && pay.profiles.display_name) || "";
+        var ownerNumber = extra.ownerNumber ||
+          String(shop.whatsapp || "").replace(/^91(?=\d{10}$)/, "");
+        var brand = extra.brand || shop.name || "";
+        var description = extra.description || shop.about || "";
+        var searchText = [brand, shop.slug, pay.utr, ownerName, ownerNumber,
+          pay.profiles && pay.profiles.email].join(" ").toLowerCase();
+        var badgeCls = pay.status === "approved" ? "approved"
+          : pay.status === "rejected" ? "rejected" : "pending";
+        var subLine = !sub ? "no subscription"
+          : sub.status + " · valid till " + fmtDate(sub.valid_until);
+        var paused = sub && sub.status === "paused";
+        return '<div class="admin-item" data-search="' + esc(searchText) + '">' +
+          '<h4>' + esc(brand || shop.slug || "shop") +
+          '<span class="badge ' + badgeCls + '">' + esc(pay.status) + '</span></h4>' +
+          '<p class="admin-meta">Link: <b>okcool.in/' + esc(shop.slug || "") + '</b> · ₹' + esc(pay.amount_inr) +
+          (description ? '<br>Brand: ' + esc(description) : '') +
+          (ownerName ? '<br>Owner / team: <b>' + esc(ownerName) + '</b>' : '') +
+          (ownerNumber
+            ? '<br>Number: <a href="tel:+91' + esc(ownerNumber) + '"><b>' + esc(ownerNumber) + '</b></a> ' +
+              '<a target="_blank" rel="noopener" href="https://wa.me/91' + esc(ownerNumber) +
+              '?text=' + encodeURIComponent("Hi " + (ownerName || brand) + ", okshop payment check karat aahe — UTR " + pay.utr) +
+              '">WhatsApp →</a> ' +
+              '<button class="b-mini" type="button" data-real-admin="copy" data-utr="' + esc(ownerNumber) + '">copy number</button>'
+            : '') +
+          (pay.profiles && pay.profiles.email ? '<br>Email: ' + esc(pay.profiles.email) : '') +
+          '<br>UTR: <code>' + esc(pay.utr) + '</code> ' +
+          '<button class="b-mini" type="button" data-real-admin="copy" data-utr="' + esc(pay.utr) + '">copy UTR</button>' +
+          '<br>PhonePe check: <b>₹' + esc(pay.amount_inr) + '</b> · UTR <b>' + esc(pay.utr) + '</b>' +
+          (ownerNumber ? ' · number <b>' + esc(ownerNumber) + '</b>' : '') +
+          '<br>Submitted: ' + new Date(pay.submitted_at).toLocaleString("en-IN") +
+          '<br>Subscription: ' + esc(subLine) + '</p>' +
+          (pay.screenshot_url
+            ? '<img class="shot" src="' + esc(pay.screenshot_url) + '" alt="Payment screenshot">'
+            : '<p class="admin-meta">No screenshot — check the UTR in PhonePe history.</p>') +
+          '<div class="admin-actions">' +
+          '<button class="b-mini go" type="button" data-real-admin="approve" data-id="' + pay.id + '">✓ Approve</button>' +
+          '<button class="b-mini stop" type="button" data-real-admin="reject" data-id="' + pay.id + '">× Reject + pause</button>' +
+          '<button class="b-mini" type="button" data-real-admin="' + (paused ? "resume" : "pause") +
+            '" data-shop="' + pay.shop_id + '">' + (paused ? "Resume link" : "Pause link") + '</button>' +
+          '<button class="b-mini" type="button" data-real-admin="extend" data-shop="' + pay.shop_id + '">extend +30 days</button>' +
+          '</div></div>';
+      }).join("");
+      adminShell(
+        '<p class="pay-sub">Pending first. PhonePe madhe ₹399 + UTR + number match kar — mag approve, nahitar reject + pause.</p>' +
+        '<div class="b-field"><input class="b-input" id="adminSearch" type="search" ' +
+        'placeholder="search UTR / brand / owner / number" aria-label="Search payments"></div>' +
+        (items || '<div class="admin-empty">no payments yet ↑</div>'));
+      var search = $("#adminSearch");
+      if (search) search.addEventListener("input", function () {
+        var q = search.value.trim().toLowerCase();
+        Array.prototype.forEach.call(document.querySelectorAll(".admin-item[data-search]"), function (el) {
+          el.style.display = !q || el.getAttribute("data-search").indexOf(q) >= 0 ? "" : "none";
+        });
+      });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-real-admin]"), function (b) {
+        b.addEventListener("click", function () { realAdminAction(b); });
+      });
+    }).catch(function () {
+      adminShell('<div class="admin-empty">could not load payments — try again ↑</div>');
+    });
+  }
+
+  function realAdminAction(btn) {
+    var act = btn.getAttribute("data-real-admin");
+    if (act === "copy") {
+      var utr = btn.getAttribute("data-utr");
+      if (navigator.clipboard) navigator.clipboard.writeText(utr);
+      toast("UTR copied — " + utr);
+      return;
+    }
+    btn.disabled = true;
+    authHeaders().then(function (headers) {
+      return fetch("/api/admin-review", {
+        method: "POST", headers: headers,
+        body: JSON.stringify({
+          action: act,
+          paymentId: btn.getAttribute("data-id") || undefined,
+          shopId: btn.getAttribute("data-shop") || undefined
+        })
+      });
+    }).then(function (res) {
+      return res.json().then(function (body) {
+        if (!res.ok) throw new Error(body.error || "Admin action failed");
+        toast(act + " done ✓");
+        try { localStorage.removeItem(LS_SYNC); } catch (e) {}
+        openRealAdmin();
+      });
+    }).catch(function (err) {
+      btn.disabled = false;
+      toast((err && err.message) || "admin action failed");
+    });
+  }
+
+  /* -------------------------------------------------------------- init */
+  function afterLogin() {
+    paintLogin();
+    return hydrate().then(function (changed) {
+      var intent = null, slug = null;
+      try {
+        intent = sessionStorage.getItem(SS_INTENT);
+        slug = sessionStorage.getItem(SS_SLUG);
+        sessionStorage.removeItem(SS_INTENT);
+        sessionStorage.removeItem(SS_SLUG);
+      } catch (e) {}
+      var wantBuilder = intent || /[?&]builder=1/.test(window.location.search);
+      if (changed && wantBuilder && !window.__okshopHydratedReload) {
+        // Builder closure still holds old state; one reload shows real data.
+        try {
+          sessionStorage.setItem(SS_INTENT, intent || "builder");
+          if (slug) sessionStorage.setItem(SS_SLUG, slug);
+        } catch (e) {}
+        window.__okshopHydratedReload = true;
+        window.location.reload();
+        return;
+      }
+      if (!wantBuilder || !window.__openBuilder) { checkDetails(); return; }
+      return checkDetails().then(function (done) {
+        if (done) proceedEntry(intent || "builder", slug || undefined);
+        else {
+          pendingEntry = { intent: intent || "builder", slug: slug || undefined };
+          showDetailsForm();
+        }
+      });
+    });
+  }
+
+  fetch("/api/config", { headers: { "Accept": "application/json" } })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (c) {
+      cfg = c;
+      if (!cfg || !cfg.supabaseUrl || !cfg.supabaseAnonKey || !window.supabase) {
+        configFailed = true;
+        paintLogin();
+        return; // config pending: page keeps original demo behaviour
+      }
+      sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+      ready = true;
+      return sb.auth.getSession().then(function (r) {
+        user = (r.data && r.data.session && r.data.session.user) || null;
+        paintLogin();
+        if (user) return afterLogin();
+      }).then(function () {
+        sb.auth.onAuthStateChange(function (_event, session) {
+          var next = (session && session.user) || null;
+          if ((next && next.id) !== (user && user.id)) {
+            user = next;
+            paintLogin();
+            if (user) afterLogin();
+          }
+        });
+      });
+    })
+    .catch(function () { configFailed = true; paintLogin(); });
+})();

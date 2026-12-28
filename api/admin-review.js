@@ -27,7 +27,7 @@ export default async function handler(req, res) {
   if (req.method === 'GET') {
     const { data: payments } = await admin
       .from('payments')
-      .select('*, shops(slug, name), profiles(email)')
+      .select('*, shops(slug, name, about, whatsapp, sections), profiles(email, display_name)')
       .order('submitted_at', { ascending: false }).limit(200);
     // signed URLs so admin can view private screenshots (10 min)
     for (const p of payments || []) {
