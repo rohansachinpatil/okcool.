@@ -13,6 +13,9 @@ export default async function handler(req, res) {
   if (!user) return json(res, 401, { error: 'Sign in first' });
 
   const { shopId, utr, screenshotPath } = req.body || {};
+  if (screenshotPath && !String(screenshotPath).startsWith(user.id + '/')) {
+    return json(res, 400, { error: 'Invalid screenshot' });
+  }
   const cleanUtr = String(utr || '').trim();
   if (!/^[0-9]{12}$/.test(cleanUtr)) {
     return json(res, 400, { error: 'UTR must be exactly 12 digits' });

@@ -66,13 +66,45 @@
     }
   }
 
-  function signIn(intent, slug) {
-    try {
-      sessionStorage.setItem(SS_INTENT, intent || "builder");
-      if (slug) sessionStorage.setItem(SS_SLUG, slug);
-      else sessionStorage.removeItem(SS_SLUG);
-    } catch (e) {}
-    if (!sb) { toast("login setup is still loading — try again in a second"); return; }
+  /* Google Identity Services (One Tap / button) on okcool.in, so the
+     consent screen shows okcool.in — not the Supabase project domain.
+     The ID token is exchanged with Supabase via signInWithIdToken.
+     Redirect OAuth stays as fallback if GIS is blocked/unavailable. */
+  var gisPromise = null, pendingNonce = null, loginPop = null;
+
+  function loadGis() {
+    if (window.google && google.accounts && google.accounts.id) return Promise.resolve(true);
+    if (gisPromise) return gisPromise;
+    gisPromise = new Promise(function (resolve) {
+      var done = false;
+      function finish(ok) { if (!done) { done = true; resolve(ok); } }
+      var t = setTimeout(function () { finish(false); }, 6000);
+      var sc = document.createElement("script");
+      sc.src = "https://accounts.google.com/gsi/client";
+      sc.async = true; sc.defer = true;
+      sc.onload = function () { clearTimeout(t); finish(!!(window.google && google.accounts && google.accounts.id)); };
+      sc.onerror = function () { clearTimeout(t); finish(false); };
+      document.head.appendChild(sc);
+    });
+    return gisPromise;
+  }
+
+  function makeNonce() {
+    var raw = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(32)), function (b) {
+      return ("0" + b.toString(16)).slice(-2);
+    }).join("");
+    return crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw)).then(function (buf) {
+      var hashed = Array.prototype.map.call(new Uint8Array(buf), function (b) {
+        return ("0" + b.toString(16)).slice(-2);
+      }).join("");
+      return { raw: raw, hashed: hashed };
+    });
+  }
+
+  function closeLoginPop() { if (loginPop) { loginPop.remove(); loginPop = null; } }
+
+  function oauthFallback() {
+    closeLoginPop();
     toast("login with Google first ↑");
     sb.auth.signInWithOAuth({
       provider: "google",
@@ -80,6 +112,80 @@
     }).then(function (r) {
       if (r && r.error) toast("login failed — " + r.error.message);
     });
+  }
+
+  function onGoogleCredential(response) {
+    if (!response || !response.credential) { toast("login cancelled — try again ↑"); return; }
+    toast("logging in…");
+    sb.auth.signInWithIdToken({
+      provider: "google",
+      token: response.credential,
+      nonce: pendingNonce || undefined
+    }).then(function (r) {
+      if (r && r.error) throw r.error;
+      user = (r.data && r.data.user) || user;
+      closeLoginPop();
+      paintLogin();
+      if (user) afterLogin();
+    }).catch(function (err) {
+      toast("login failed — " + ((err && err.message) || "try again"));
+    });
+  }
+
+  function showGoogleLogin() {
+    closeLoginPop();
+    loginPop = document.createElement("div");
+    loginPop.id = "loginPop";
+    loginPop.style.cssText = "position:fixed;inset:0;z-index:150;background:rgba(22,21,19,.45);" +
+      "overflow-y:auto;-webkit-overflow-scrolling:touch;padding:22px 16px";
+    loginPop.innerHTML =
+      '<div class="pay-card" role="dialog" aria-modal="true" aria-label="Login with Google" style="text-align:center">' +
+      '<button class="pay-x" type="button" id="loginClose" aria-label="Close">×</button>' +
+      '<h3>login to okshop.</h3>' +
+      '<p class="pay-sub">one tap — then your builder opens ↑</p>' +
+      '<div id="gBtn" style="display:flex;justify-content:center;min-height:44px;margin:14px 0"></div>' +
+      '<div class="pay-row"><button class="b-mini" type="button" id="loginFallback">trouble? continue with Google redirect →</button></div>' +
+      '<p class="pay-small">By continuing, you agree to our ' +
+      '<button class="small-link" type="button" data-policy="terms">Terms</button> · ' +
+      '<button class="small-link" type="button" data-policy="privacy">Privacy Policy</button></p>' +
+      '</div>';
+    document.body.appendChild(loginPop);
+    $("#loginClose", loginPop).addEventListener("click", closeLoginPop);
+    $("#loginFallback", loginPop).addEventListener("click", oauthFallback);
+    loginPop.addEventListener("click", function (e) { if (e.target === loginPop) closeLoginPop(); });
+
+    return Promise.all([loadGis(), makeNonce()]).then(function (res) {
+      if (!res[0] || !loginPop) { if (loginPop) oauthFallback(); return; }
+      pendingNonce = res[1].raw;
+      google.accounts.id.initialize({
+        client_id: cfg.googleClientId,
+        callback: onGoogleCredential,
+        nonce: res[1].hashed,
+        auto_select: false,
+        cancel_on_tap_outside: true,
+        use_fedcm_for_prompt: true
+      });
+      google.accounts.id.renderButton($("#gBtn", loginPop), {
+        type: "standard", theme: "outline", size: "large",
+        text: "continue_with", shape: "pill", logo_alignment: "left",
+        width: Math.min(320, Math.max(240, window.innerWidth - 96))
+      });
+      google.accounts.id.prompt(); // One Tap, where the browser allows it
+    }).catch(function () { if (loginPop) oauthFallback(); });
+  }
+
+  function signIn(intent, slug) {
+    try {
+      sessionStorage.setItem(SS_INTENT, intent || "builder");
+      if (slug) sessionStorage.setItem(SS_SLUG, slug);
+      else sessionStorage.removeItem(SS_SLUG);
+    } catch (e) {}
+    if (!sb) { toast("login setup is still loading — try again in a second"); return; }
+    if (cfg && cfg.googleClientId && window.isSecureContext && crypto.subtle) {
+      showGoogleLogin();
+    } else {
+      oauthFallback();
+    }
   }
 
   loginBtn.addEventListener("click", function () {
@@ -106,7 +212,11 @@
     }
   }
   function guardEntry(e, intent, slug) {
-    if (configFailed) return false; // backend not configured: original demo flow
+    if (configFailed) {
+      e.preventDefault(); e.stopPropagation();
+      toast("login setup pending — please try again shortly");
+      return true;
+    }
     if (ready && user && detailsDone === true && intent !== "admin") return false;
     e.preventDefault(); e.stopPropagation();
     if (!ready) { toast("login setup is still loading — try again in a second"); return true; }
@@ -179,7 +289,7 @@
       '<input class="b-input" id="dOwner" type="text" autocomplete="name" placeholder="your name" value="' + esc(saved.ownerName || "") + '"></div>' +
       '<div class="b-field"><label for="dNumber">Mobile / WhatsApp number</label>' +
       '<input class="b-input" id="dNumber" type="tel" inputmode="tel" autocomplete="tel" placeholder="98XXXXXXXX" value="' + esc(saved.number || st.whatsapp || "") + '">' +
-      '<p class="b-note">UPI / PhonePe var jo number aahe toch tak — payment check easy hoil ↑</p></div>' +
+      '<p class="b-note">Use the same number as your UPI / PhonePe — payment check will be easy ↑</p></div>' +
       '<div class="pay-row"><button class="b-btn yellow" type="button" id="dSave">Save + open builder →</button></div>' +
       '</div>';
     document.body.appendChild(wrap);
@@ -190,9 +300,9 @@
       var ownerName = $("#dOwner", wrap).value.trim();
       var number = $("#dNumber", wrap).value.replace(/\D/g, "");
       if (number.length === 12 && number.indexOf("91") === 0) number = number.slice(2);
-      if (!brandName) { toast("brand name tak ↑"); $("#dBrand", wrap).focus(); return; }
-      if (!ownerName) { toast("owner / team member name tak ↑"); $("#dOwner", wrap).focus(); return; }
-      if (!/^[6-9]\d{9}$/.test(number)) { toast("10-digit mobile number tak ↑"); $("#dNumber", wrap).focus(); return; }
+      if (!brandName) { toast("enter your brand name ↑"); $("#dBrand", wrap).focus(); return; }
+      if (!ownerName) { toast("enter owner / team member name ↑"); $("#dOwner", wrap).focus(); return; }
+      if (!/^[6-9]\d{9}$/.test(number)) { toast("enter your 10-digit mobile number ↑"); $("#dNumber", wrap).focus(); return; }
       var btn = $("#dSave", wrap);
       btn.disabled = true; btn.textContent = "Saving…";
       lsSet(LS_DETAILS, {
@@ -253,9 +363,14 @@
       });
   }
 
+  var RESERVED_SLUGS = ["okshop","blog","services","assets","scripts","api","privacy","terms","refund","shop","index","admin","login","www","okcool"];
   function saveShopToDb() {
     var st = localShop();
-    if (!user || !st || !slugOk(st.slug)) return Promise.resolve(null);
+    if (!user || !st) return Promise.resolve(null);
+    if (!slugOk(st.slug) || RESERVED_SLUGS.indexOf(st.slug) >= 0) {
+      toast("pick a shop link with at least 3 letters/numbers ↑");
+      return Promise.reject(new Error("Pick a shop link with at least 3 letters/numbers"));
+    }
     if (st.slug === "mirasbakes") return Promise.resolve(null); // Mira demo: never claim it
     if (saving) { saveQueued = true; return Promise.resolve(shopId); }
     saving = true;
@@ -581,7 +696,7 @@
           (ownerNumber
             ? '<br>Number: <a href="tel:+91' + esc(ownerNumber) + '"><b>' + esc(ownerNumber) + '</b></a> ' +
               '<a target="_blank" rel="noopener" href="https://wa.me/91' + esc(ownerNumber) +
-              '?text=' + encodeURIComponent("Hi " + (ownerName || brand) + ", okshop payment check karat aahe — UTR " + pay.utr) +
+              '?text=' + encodeURIComponent("Hi " + (ownerName || brand) + ", checking your okshop payment — UTR " + pay.utr) +
               '">WhatsApp →</a> ' +
               '<button class="b-mini" type="button" data-real-admin="copy" data-utr="' + esc(ownerNumber) + '">copy number</button>'
             : '') +
@@ -604,7 +719,7 @@
           '</div></div>';
       }).join("");
       adminShell(
-        '<p class="pay-sub">Pending first. PhonePe madhe ₹399 + UTR + number match kar — mag approve, nahitar reject + pause.</p>' +
+        '<p class="pay-sub">Pending first. Match ₹399 + UTR + number in PhonePe — then approve, otherwise reject + pause.</p>' +
         '<div class="b-field"><input class="b-input" id="adminSearch" type="search" ' +
         'placeholder="search UTR / brand / owner / number" aria-label="Search payments"></div>' +
         (items || '<div class="admin-empty">no payments yet ↑</div>'));
