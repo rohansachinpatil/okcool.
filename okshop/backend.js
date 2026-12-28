@@ -12,6 +12,7 @@
   var LS_PAYS = "okshop.doodle.v1.payments";
   var LS_SYNC = "okshop.backend.synced";
   var LS_DETAILS = "okshop.backend.details";
+  var LS_OWNER = "okshop.backend.ownerId"; // whose dashboard local state belongs to
   var SS_INTENT = "okshop.backend.intent";
   var SS_SLUG = "okshop.backend.slug";
   var DAY = 86400000;
@@ -41,6 +42,51 @@
   function localShop() { return lsGet(LS_SHOP, null); }
   function slugOk(slug) { return /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(slug || ""); }
 
+  /* Per-user isolation: builder state in localStorage belongs to ONE
+     Google user. On logout or user switch, wipe it all and reload so
+     the builder closure can never show (or autosave) another user's
+     shop, products, details or subscription. */
+  function clearUserState() {
+    [LS_SHOP, LS_SUBS, LS_PAYS, LS_SYNC, LS_DETAILS, LS_OWNER].forEach(function (k) {
+      try { localStorage.removeItem(k); } catch (e) {}
+    });
+    shopId = null; detailsDone = null; pendingEntry = null;
+    lastRaw = null; lastSavedRaw = null; saveQueued = false;
+  }
+  function storedOwner() { try { return localStorage.getItem(LS_OWNER); } catch (e) { return null; } }
+  // Returns true if a reload was triggered (state belonged to someone else).
+  function bindUser(u) {
+    if (!u) return false;
+    var prev = storedOwner();
+    if (prev && prev !== u.id) {
+      var intent = null, slug = null;
+      try {
+        intent = sessionStorage.getItem(SS_INTENT);
+        slug = sessionStorage.getItem(SS_SLUG);
+      } catch (e) {}
+      clearUserState();
+      try {
+        localStorage.setItem(LS_OWNER, u.id);
+        if (intent) sessionStorage.setItem(SS_INTENT, intent);
+        if (slug) sessionStorage.setItem(SS_SLUG, slug);
+      } catch (e) {}
+      window.location.reload();
+      return true;
+    }
+    try { localStorage.setItem(LS_OWNER, u.id); } catch (e) {}
+    return false;
+  }
+  function emptyShop() {
+    return {
+      name: "", slug: "yourbrand", tagline: "", about: "", whatsapp: "",
+      template: "doodle", accent: "green", custom: "#2f5d46", font: "doodle",
+      announce: "", logo: "", cover: "", gallery: [], timings: "",
+      location: "", instagram: "", delivery: "", rating: 0, reviewCount: 0,
+      sections: { announce: true, cover: true, products: true, gallery: true, reviews: true, info: true, qr: true, order: true },
+      categories: [], products: []
+    };
+  }
+
   /* ---------------------------------------------------------- login UI */
   var loginBtn = document.createElement("button");
   loginBtn.type = "button";
@@ -58,6 +104,9 @@
     } else {
       loginBtn.textContent = "Login with Google";
       loginBtn.title = "";
+    }
+    if (!user) {
+      [adminBtn, $("#menuAdmin")].forEach(function (el) { if (el) el.style.display = "none"; });
     }
     if (ready) {
       if (adminBtn) adminBtn.textContent = "Admin";
@@ -192,9 +241,11 @@
     if (!ready) { toast(configFailed ? "login setup pending — config missing" : "login setup is still loading — try again in a second"); return; }
     if (user) {
       sb.auth.signOut().then(function () {
-        user = null; shopId = null; detailsDone = null;
-        try { localStorage.removeItem(LS_SYNC); } catch (e) {}
+        user = null;
+        clearUserState();
+        try { sessionStorage.removeItem(SS_INTENT); sessionStorage.removeItem(SS_SLUG); } catch (e) {}
         paintLogin(); toast("logged out");
+        window.location.reload(); // builder closure must drop this user's data
       });
     } else {
       signIn("builder");
@@ -269,8 +320,9 @@
   }
 
   function showDetailsForm() {
-    var saved = lsGet(LS_DETAILS, {}) || {};
-    var st = localShop() || {};
+    var savedAll = lsGet(LS_DETAILS, {}) || {};
+    var saved = (user && savedAll.userId === user.id) ? savedAll : {};
+    var st = (user && storedOwner() === user.id) ? (localShop() || {}) : {};
     var brand = saved.brand || (st.slug !== "mirasbakes" ? st.name || "" : "");
     var wrap = document.createElement("div");
     wrap.id = "detailsPop";
@@ -288,7 +340,7 @@
       '<div class="b-field"><label for="dOwner">Owner / team member name</label>' +
       '<input class="b-input" id="dOwner" type="text" autocomplete="name" placeholder="your name" value="' + esc(saved.ownerName || "") + '"></div>' +
       '<div class="b-field"><label for="dNumber">Mobile / WhatsApp number</label>' +
-      '<input class="b-input" id="dNumber" type="tel" inputmode="tel" autocomplete="tel" placeholder="98XXXXXXXX" value="' + esc(saved.number || st.whatsapp || "") + '">' +
+      '<input class="b-input" id="dNumber" type="tel" inputmode="tel" autocomplete="tel" placeholder="98XXXXXXXX" value="' + esc(saved.number || (st.slug !== "mirasbakes" ? String(st.whatsapp || "").replace(/^91(?=\d{10}$)/, "") : "")) + '">' +
       '<p class="b-note">Use the same number as your UPI / PhonePe — payment check will be easy ↑</p></div>' +
       '<div class="pay-row"><button class="b-btn yellow" type="button" id="dSave">Save + open builder →</button></div>' +
       '</div>';
@@ -309,8 +361,11 @@
         userId: user.id, brand: brandName, description: description,
         ownerName: ownerName, number: number
       });
-      // Seed the builder shop with these details (slug from brand if still Mira demo).
-      var shop = localShop() || {};
+      // Seed the builder shop with these details. Start from an empty
+      // template unless local state is this user's own non-demo shop.
+      var existing = localShop();
+      var shop = (existing && existing.slug !== "mirasbakes" && storedOwner() === user.id)
+        ? existing : emptyShop();
       var pendingSlug = pendingEntry && pendingEntry.slug;
       shop.name = brandName;
       if (description) shop.about = description;
@@ -367,6 +422,7 @@
   function saveShopToDb() {
     var st = localShop();
     if (!user || !st) return Promise.resolve(null);
+    if (storedOwner() !== user.id) return Promise.resolve(null); // not this user's state
     if (!slugOk(st.slug) || RESERVED_SLUGS.indexOf(st.slug) >= 0) {
       toast("pick a shop link with at least 3 letters/numbers ↑");
       return Promise.reject(new Error("Pick a shop link with at least 3 letters/numbers"));
@@ -392,11 +448,10 @@
         reviewCount: st.reviewCount || 0,
         categories: st.categories || [],
         gallery: galleryUrls,
-        custom: st.custom || "",
-        ownerName: (lsGet(LS_DETAILS, {}) || {}).ownerName || "",
-        ownerNumber: (lsGet(LS_DETAILS, {}) || {}).number || "",
-        brand: (lsGet(LS_DETAILS, {}) || {}).brand || st.name || "",
-        description: (lsGet(LS_DETAILS, {}) || {}).description || st.about || ""
+        custom: st.custom || ""
+        // owner name/number NOT stored here: live shops are publicly
+        // readable, so _extra must hold display data only. Admin reads
+        // owner from profiles.display_name + shops.whatsapp instead.
       };
       var row = {
         owner_id: user.id,
@@ -419,7 +474,7 @@
         sections: sections
       };
       var q = shopId
-        ? sb.from("shops").update(row).eq("id", shopId).select().single()
+        ? sb.from("shops").update(row).eq("id", shopId).eq("owner_id", user.id).select().single()
         : sb.from("shops").insert(row).select().single();
       return q.then(function (r) {
         if (r.error) throw r.error;
@@ -487,13 +542,27 @@
     return sb.from("shops").select("*").eq("owner_id", user.id)
       .order("created_at").limit(1).maybeSingle()
       .then(function (r) {
-        if (r.error || !r.data) return false;
+        if (r.error) return false;
+        if (!r.data) {
+          // New user: empty template, never Mira demo or a previous
+          // user's shop. Reload once so builder shows the blank shop.
+          var local0 = localShop();
+          if (local0 && local0.slug === "yourbrand" && !(local0.products || []).length && !local0.name) return false;
+          if (local0 && local0.slug !== "mirasbakes" && storedOwner() === user.id && local0.name) {
+            return false; // own unsaved shop (details just filled), keep it
+          }
+          lsSet(LS_SHOP, emptyShop());
+          lsSet(LS_SUBS, {}); lsSet(LS_PAYS, []);
+          try { localStorage.removeItem(LS_SYNC); } catch (e) {}
+          lastSavedRaw = localStorage.getItem(LS_SHOP); lastRaw = lastSavedRaw;
+          return true;
+        }
         var shop = r.data;
         shopId = shop.id;
         var marker = shop.id + ":" + shop.updated_at;
         var local = localShop();
         var localIsDemo = !local || local.slug === "mirasbakes";
-        if (!localIsDemo && local.slug !== shop.slug) return false; // keep local edits; autosave renames
+        if (!localIsDemo && local.slug !== shop.slug && storedOwner() === user.id) return false; // own local edits; autosave renames
         if (lsGet(LS_SYNC, "") === marker && !localIsDemo) return false;
         return Promise.all([
           sb.from("products").select("*").eq("shop_id", shop.id).order("sort_order"),
@@ -770,8 +839,25 @@
   }
 
   /* -------------------------------------------------------------- init */
+  function paintAdminVisibility() {
+    // Admin buttons only for allowlisted admins (server decides).
+    var show = false;
+    function apply() {
+      [adminBtn, $("#menuAdmin")].forEach(function (el) {
+        if (el) el.style.display = show ? "" : "none";
+      });
+    }
+    apply();
+    if (!user) return;
+    authHeaders().then(function (headers) {
+      return fetch("/api/admin-review?check=1", { headers: headers });
+    }).then(function (res) { show = res.ok; apply(); }).catch(function () {});
+  }
+
   function afterLogin() {
+    if (bindUser(user)) return; // user switched: state wiped, reloading
     paintLogin();
+    paintAdminVisibility();
     return hydrate().then(function (changed) {
       var intent = null, slug = null;
       try {
@@ -821,9 +907,11 @@
         sb.auth.onAuthStateChange(function (_event, session) {
           var next = (session && session.user) || null;
           if ((next && next.id) !== (user && user.id)) {
+            var hadUser = !!user;
             user = next;
             paintLogin();
-            if (user) afterLogin();
+            if (user) afterLogin(); // bindUser wipes + reloads on switch
+            else if (hadUser) { clearUserState(); window.location.reload(); }
           }
         });
       });
