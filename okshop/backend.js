@@ -285,7 +285,7 @@
       '<input class="b-input" id="dOwner" type="text" autocomplete="name" placeholder="your name" value="' + esc(saved.ownerName || "") + '"></div>' +
       '<div class="b-field"><label for="dNumber">Mobile / WhatsApp number</label>' +
       '<input class="b-input" id="dNumber" type="tel" inputmode="tel" autocomplete="tel" placeholder="98XXXXXXXX" value="' + esc(saved.number || st.whatsapp || "") + '">' +
-      '<p class="b-note">UPI / PhonePe var jo number aahe toch tak — payment check easy hoil ↑</p></div>' +
+      '<p class="b-note">Use the same number as your UPI / PhonePe — payment check will be easy ↑</p></div>' +
       '<div class="pay-row"><button class="b-btn yellow" type="button" id="dSave">Save + open builder →</button></div>' +
       '</div>';
     document.body.appendChild(wrap);
@@ -296,9 +296,9 @@
       var ownerName = $("#dOwner", wrap).value.trim();
       var number = $("#dNumber", wrap).value.replace(/\D/g, "");
       if (number.length === 12 && number.indexOf("91") === 0) number = number.slice(2);
-      if (!brandName) { toast("brand name tak ↑"); $("#dBrand", wrap).focus(); return; }
-      if (!ownerName) { toast("owner / team member name tak ↑"); $("#dOwner", wrap).focus(); return; }
-      if (!/^[6-9]\d{9}$/.test(number)) { toast("10-digit mobile number tak ↑"); $("#dNumber", wrap).focus(); return; }
+      if (!brandName) { toast("enter your brand name ↑"); $("#dBrand", wrap).focus(); return; }
+      if (!ownerName) { toast("enter owner / team member name ↑"); $("#dOwner", wrap).focus(); return; }
+      if (!/^[6-9]\d{9}$/.test(number)) { toast("enter your 10-digit mobile number ↑"); $("#dNumber", wrap).focus(); return; }
       var btn = $("#dSave", wrap);
       btn.disabled = true; btn.textContent = "Saving…";
       lsSet(LS_DETAILS, {
@@ -687,7 +687,7 @@
           (ownerNumber
             ? '<br>Number: <a href="tel:+91' + esc(ownerNumber) + '"><b>' + esc(ownerNumber) + '</b></a> ' +
               '<a target="_blank" rel="noopener" href="https://wa.me/91' + esc(ownerNumber) +
-              '?text=' + encodeURIComponent("Hi " + (ownerName || brand) + ", okshop payment check karat aahe — UTR " + pay.utr) +
+              '?text=' + encodeURIComponent("Hi " + (ownerName || brand) + ", checking your okshop payment — UTR " + pay.utr) +
               '">WhatsApp →</a> ' +
               '<button class="b-mini" type="button" data-real-admin="copy" data-utr="' + esc(ownerNumber) + '">copy number</button>'
             : '') +
@@ -710,7 +710,7 @@
           '</div></div>';
       }).join("");
       adminShell(
-        '<p class="pay-sub">Pending first. PhonePe madhe ₹399 + UTR + number match kar — mag approve, nahitar reject + pause.</p>' +
+        '<p class="pay-sub">Pending first. Match ₹399 + UTR + number in PhonePe — then approve, otherwise reject + pause.</p>' +
         '<div class="b-field"><input class="b-input" id="adminSearch" type="search" ' +
         'placeholder="search UTR / brand / owner / number" aria-label="Search payments"></div>' +
         (items || '<div class="admin-empty">no payments yet ↑</div>'));
