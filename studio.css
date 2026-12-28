@@ -1410,3 +1410,15 @@ body.ready .intro-mark{animation-duration:.82s}
  .plan-choices .ch{display:flex;align-items:center;justify-content:space-between;padding-inline:14px}
  .plan-choices strong{margin:0}
 }
+
+/* okshop hero CTA: short label on mobile */
+.okshop-cta-short{display:none}
+@media(max-width:760px){
+ .okshop-cta-long{display:none}
+ .okshop-cta-short{display:inline}
+ #top .hero-links{gap:6px;flex-wrap:nowrap}
+ #top .hero-links a{font-size:13px;padding:11px 14px;white-space:nowrap}
+}
+@media(max-width:370px){
+ #top .hero-links a{font-size:12px;padding:10px 11px}
+}
