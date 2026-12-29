@@ -14,4 +14,4 @@ The generator leaves the homepage and calculator untouched. For pricing edits, c
 
 ## Live Demo
 
-[Open the live application](https://okcool.vercel.app)
+[Visit the okcool. Vercel demo](https://okcool.vercel.app)
