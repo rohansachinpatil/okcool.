@@ -11,3 +11,7 @@ The site serves static HTML at `/blog/`, `/blog/<slug>/` and `/services/<slug>/`
 Edit the guides in `scripts/posts.mjs` or service descriptions in `scripts/services.mjs`. Include the publication date and descriptive image alt text for each new guide. Keep the artwork dimensions in `scripts/build-blog.mjs` up to date. Run `node scripts/build-blog.mjs` from the repository root and commit the generated pages, `sitemap.xml` and `robots.txt` with the source changes. If a slug changes, also remove the old page and redirect its original URL.
 
 The generator leaves the homepage and calculator untouched. For pricing edits, check the service descriptions, guides, homepage and calculator together.
+
+## Live Demo
+
+[Open the live application](https://okcool.vercel.app)
