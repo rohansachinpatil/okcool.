@@ -1,4 +1,4 @@
-# ok cool.
+# ok cool. — Marketing Studio
 
 Marketing studio website with a looping hero film, campaign concepts, creator pricing and a WhatsApp estimate builder.
 
